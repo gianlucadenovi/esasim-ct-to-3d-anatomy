@@ -1,5 +1,5 @@
 # ── EsaSim block ──────────────────────────────────────────────────────
-# Soft body model (skin inside) (ws-soft-body-model-skin-inside) · version 19 · worker block, Python: def run(ctx)
+# Soft body model (skin inside) (ws-soft-body-model-skin-inside) · version 20 · worker block, Python: def run(ctx)
 # Turns segmented anatomy into a soft-tissue model the 3D view simulates in real time: organs that sag, sway and push each other under gravity, held by a fixed skeleton and contained by the skin (metaba
 # Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 # Saved: 2026-11-28
@@ -604,15 +604,30 @@ def skin_unwrap(P, F, log=print):
         B = sparse.coo_matrix((np.ones(len(bnd)), (bnd[:, 0], bnd[:, 1])), shape=(nb, nb))
         k, lab = csgraph.connected_components(B, directed=False)
         verts = np.unique(bnd)
+        el = np.linalg.norm(P[bnd[:, 0]] - P[bnd[:, 1]], axis=1)
+        per = np.bincount(lab[bnd[:, 0]], weights=el, minlength=k)   # (each opening's length round)
         for cc in np.unique(lab[verts]):
             lp = verts[lab[verts] == cc]
-            if len(lp) >= 8:
-                loops.append(lp)
-        # (small openings, a few vertices round, are holes, not where the scan cuts the body: they stay as they are)
+            if len(lp) >= 6 and per[cc] >= 0.03:
+                loops.append((lp, per[cc]))
+        # (small openings are holes, not where the scan cuts the body: they stay as they are). By their length round, not
+        # their vertices: a lightened mesh has few of them on its flat cuts
         if loops:
-            big = max(len(lp) for lp in loops)
-            loops = [lp for lp in loops if len(lp) >= 0.15 * big]
+            big = max(p for _, p in loops)
+            loops = [lp for lp, p in loops if p >= 0.15 * big]
     log("Unwrap: %d cap face(s) left out (the scan's cut), %d opening(s)." % (int(cap.sum()), len(loops)))
+    for att in (loops, []):
+        try:
+            return _uw_finish(P, F, log, att, skin, y)
+        except Exception as e:
+            if not att:
+                raise
+            log("Unwrap: laid on a rectangle it failed (%s): laid flat in one piece instead." % e)
+
+
+def _uw_finish(P, F, log, loops, skin, y):
+    """The rest of skin_unwrap: cut along the seam, lay flat (a rectangle between the openings, else in one piece)."""
+    import numpy as np
     seam, front = _uw_seam(P, F, log, loops)
     # cut the skin faces only (the caps would join the two sides of the seam at the openings); the caps keep the
     # original vertices
@@ -627,10 +642,8 @@ def skin_unwrap(P, F, log=print):
     if loops:
         uvs = _uw_rect(P2[used], remap[F2[skin]], loops, orig[used], log)
     else:
-        sv = np.array(sorted({v for e in seam for v in e})) if seam else np.array([int(np.argmax(y)), int(np.argmin(y))])
-        pin = (int(sv[np.argmax(P[sv, 1])]), int(sv[np.argmin(P[sv, 1])]))
-        pin = tuple(int(np.where((orig == p) & (remap >= 0))[0][0]) for p in pin)
-        uvs = _uw_lscm(P2[used], remap[F2[skin]], (remap[pin[0]], remap[pin[1]]))
+        yu = P2[used, 1]                                       # (pinned at the skin's own top and bottom, not the caps')
+        uvs = _uw_lscm(P2[used], remap[F2[skin]], (int(np.argmax(yu)), int(np.argmin(yu))))
     uv = np.full((len(P2), 2), np.nan); uv[used] = uvs
     ok = ~np.isnan(uv[:, 0])
     if not loops:                                              # (the conformal map: turned upright, head up)
