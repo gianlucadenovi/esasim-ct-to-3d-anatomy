@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 132 · view, JavaScript: function render(ctx)
+// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 133 · view, JavaScript: function render(ctx)
 // The project's 3D view: draws whatever the project gives it (scenes, 3D files, live positions, robots with any number of joints, several at once, fleets, rockets, vehicles), with the models, textures a
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-28
@@ -2858,7 +2858,7 @@ function render(ctx) {
   }
   // (the skin's settings are the Look tab of the Skin panel)
   function skinPanelToggle(open) {
-    if (open == null) open = !(HAIR.panel && HAIR.panel.style.display !== 'none' && HAIR.sec === 'skin');
+    if (open == null) open = !(HAIR.open && HAIR.sec === 'skin');
     hairPanelToggle(open, 'skin');
   }
   function skinPanelMake() {
@@ -3320,14 +3320,53 @@ function render(ctx) {
   // ---- the Skin panel, beside the Parts list: three tabs, Look (solid or see-through, colours, relief, gloss), Hair
   // (how it grows) and Textures (the maps painted on the skin laid flat: the skin's colour, relief and opacity, and the
   // hair's length, opacity, colour, curliness and thickness)
+  // (it slides in from the left, the view's whole height, over the Parts list; its right edge drags it wider)
   function hairPanelToggle(open, sec) {
-    if (open == null) open = !(HAIR.panel && HAIR.panel.style.display !== 'none');
+    if (open == null) open = !HAIR.open;
     if (!HAIR.panel) hairPanelMake();
-    HAIR.panel.style.display = open ? 'flex' : 'none';
-    if (!open) { HAIR.paint3d = false; renderer.domElement.style.cursor = ''; hairSave(); return; }
-    HAIR.panel.style.top = partsEl.style.top || '64px';
-    HAIR.panel.style.left = (partsEl.offsetLeft + partsEl.offsetWidth + 8 || 256) + 'px';
+    var p = HAIR.panel; HAIR.open = !!open;
+    clearTimeout(HAIR.slideT);
+    if (!open) {
+      HAIR.paint3d = false; renderer.domElement.style.cursor = ''; hairCursor(null); hairSave();
+      p.style.transform = 'translateX(-102%)';
+      HAIR.slideT = setTimeout(function () { if (!HAIR.open) p.style.display = 'none'; }, 260);
+      return;
+    }
+    p.style.display = 'flex';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { p.style.transform = 'translateX(0)'; }); });
     hairPanelSync(); hairSec(sec || HAIR.sec);
+  }
+  // the brush on the model, while painting there: a ring on the skin under the pointer, as wide as the brush is there
+  // (the flat skin is stretched more in some places than others: the ring follows the skin's own size at that point)
+  var HCUR = null;
+  function hairCursor(ev) {
+    var mesh = SKINLOOK.mesh, g = hairGeo();
+    var on = ev && HAIR.paint3d && HAIR.open && HAIR.sec === 'tex' && mesh && g && mesh.visible;
+    if (!on) { if (HCUR) HCUR.visible = false; return; }
+    var rc = renderer.domElement.getBoundingClientRect();
+    hrM.set(((ev.clientX - rc.left) / rc.width) * 2 - 1, -((ev.clientY - rc.top) / rc.height) * 2 + 1);
+    hrRay.setFromCamera(hrM, camera);
+    var hits = hrRay.intersectObject(mesh, false), hit = null;
+    for (var h = 0; h < hits.length; h++) { if (PARTS && PARTS.axis !== 'off' && PARTS.plane.distanceToPoint(hits[h].point) < 0) continue; if (hits[h].face) { hit = hits[h]; break; } }
+    if (!hit) { if (HCUR) HCUR.visible = false; return; }
+    var f = hit.face, LY = hairLayout(g), uv = LY.uv, pa = g.attributes.position;
+    hrA.fromBufferAttribute(pa, f.a); hrB.fromBufferAttribute(pa, f.b); hrC.fromBufferAttribute(pa, f.c);
+    var u0, v0, u1, v1, u2, v2;
+    if (LY.cyl) { var c0 = LY.cyl.uOf(hrA.x, hrA.y, hrA.z), c1 = LY.cyl.uOf(hrB.x, hrB.y, hrB.z), c2 = LY.cyl.uOf(hrC.x, hrC.y, hrC.z); u0 = c0[0]; v0 = c0[1]; u1 = c1[0]; v1 = c1[1]; u2 = c2[0]; v2 = c2[1]; }
+    else { u0 = uv[2 * f.a]; v0 = uv[2 * f.a + 1]; u1 = uv[2 * f.b]; v1 = uv[2 * f.b + 1]; u2 = uv[2 * f.c]; v2 = uv[2 * f.c + 1]; }
+    var e1 = new THREE.Vector3().subVectors(hrB, hrA), e2 = new THREE.Vector3().subVectors(hrC, hrA), a3 = 0.5 * e1.cross(e2).length();
+    var a2 = 0.5 * Math.abs((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0)) * HAIR.S * HAIR.S;
+    var r = (a2 > 1e-9 && u0 >= 0 && u1 >= 0 && u2 >= 0) ? (HAIR.brush / 2) * Math.sqrt(a3 / a2) * mesh.matrixWorld.getMaxScaleOnAxis() : 0;
+    if (!(r > 0)) { if (HCUR) HCUR.visible = false; return; }
+    if (!HCUR) {
+      var pts = []; for (var i = 0; i <= 72; i++) { var t = i / 72 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(t), Math.sin(t), 0)); }
+      HCUR = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }));
+      HCUR.renderOrder = 30; HCUR.frustumCulled = false; scene.add(HCUR);
+    }
+    var n = f.normal.clone().transformDirection(mesh.matrixWorld);
+    HCUR.position.copy(hit.point).addScaledVector(n, r * 0.02);
+    HCUR.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    HCUR.scale.setScalar(r); HCUR.visible = true;
   }
   function hairSec(sec) {
     HAIR.sec = sec || HAIR.sec || 'hair'; var p = HAIR.panel; if (!p) return;
@@ -3338,11 +3377,22 @@ function render(ctx) {
   }
   function hairPanelMake() {
     var p = HAIR.panel = document.createElement('div');
-    p.style.cssText = 'position:absolute;left:256px;top:64px;width:760px;max-width:calc(100% - 270px);height:600px;max-height:calc(100% - 80px);display:none;flex-direction:column;background:rgba(10,14,22,.9);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.08);border-radius:10px;pointer-events:auto;overflow:hidden;font-size:11.5px;resize:both';
+    p.style.cssText = 'position:absolute;left:0;top:0;bottom:0;width:760px;min-width:380px;max-width:calc(100% - 16px);display:none;flex-direction:column;background:rgba(10,14,22,.95);backdrop-filter:blur(6px);border-right:1px solid rgba(255,255,255,.12);border-radius:0 10px 10px 0;box-shadow:6px 0 24px rgba(0,0,0,.45);pointer-events:auto;overflow:hidden;font-size:11.5px;resize:horizontal;z-index:40;transform:translateX(-102%);transition:transform .24s ease';
+    // the tools' icons (lines in the text's colour)
+    var ico = function (d) { return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block">' + d + '</svg>'; };
+    var IC = {
+      brush: ico('<path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L11 15.8 8.2 13z"/><path d="M8 14c-2 0-3.5 1.5-3.5 3.5 0 1.5-1 2.5-2.5 2.5 1 1.5 3 2 5 2 3 0 4.5-2 4.5-4.5z"/>'),
+      erase: ico('<path d="M20 20H8l-5-5a2 2 0 0 1 0-2.8L13.2 2a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L11 20"/><path d="M6 11l7 7"/>'),
+      pick: ico('<path d="M2 22l1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="M15 6l3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3z"/>'),
+      fill: ico('<path d="M19 11l-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2a2 2 0 0 0 2.8 0z"/><path d="M5 2l5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4z"/>'),
+      clear: ico('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+      undo: ico('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>')
+    };
     var sl = function (k, label, min, max, step, tip) { return '<label class="hr-s" title="' + esc(tip || '') + '"><span>' + esc(label) + '</span><input type="range" data-hs="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '"><b data-hv="' + k + '"></b></label>'; };
     p.innerHTML = '<style>.hr-b{all:unset;cursor:pointer;padding:1px 7px;border:1px solid #2a303b;border-radius:6px;white-space:nowrap}.hr-b:hover{border-color:#7b8cff}.hr-b.on{background:#2f4ae0;border-color:#2f4ae0}'
+      + '.hr-i{display:inline-flex;align-items:center;justify-content:center;padding:3px 6px}.hr-sel{background:#1b2029;color:#e8ecf2;border:1px solid #2a303b;border-radius:6px;font:inherit;font-size:11.5px;padding:2px 4px}'
       + '.hr-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 10px}.hr-s{display:flex;align-items:center;gap:5px}.hr-s span{opacity:.85}.hr-s input{width:84px;accent-color:#7b8cff}.hr-s b{font-weight:400;opacity:.8;min-width:30px;font-variant-numeric:tabular-nums}'
-      + '.hr-c{flex:1;min-height:0;position:relative;margin:0 10px;border:1px solid #2a303b;border-radius:0 6px 6px 6px;overflow:hidden;background:#05070b}.hr-c canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}'
+      + '.hr-c{flex:1;min-height:0;position:relative;margin:0 10px;border:1px solid #2a303b;border-radius:6px;overflow:hidden;background:#05070b}.hr-c canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}'
       + '.hr-tabs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px;margin:6px 10px 0;position:relative;z-index:1}.hr-sk{flex:1;min-height:0;display:flex;flex-direction:column}.hr-row[data-sec="hair"]{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:6px 10px;overflow:auto}.hr-row[data-sec="hair"] .hr-s{gap:6px;padding:2px 0}.hr-row[data-sec="hair"] .hr-s span{flex:1;min-width:0}.hr-row[data-sec="hair"] .hr-s input{width:160px}.hr-row[data-sec="hair"] .hr-s b{width:40px;text-align:right}.hr-sk[style*="none"]{display:none!important}'
       + '.hr-tab{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;padding:4px 9px 5px 4px;border:1px solid #2a303b;border-bottom:none;border-radius:6px 6px 0 0;background:#0d1119;opacity:.75;margin-bottom:-1px}'
       + '.hr-tab:hover{opacity:1}.hr-tab.on{background:#05070b;opacity:1;border-color:#7b8cff;box-shadow:inset 0 2px 0 #7b8cff;padding-bottom:6px}.hr-tab canvas{width:34px;height:22px;border-radius:3px;background:#000}'
@@ -3357,18 +3407,19 @@ function render(ctx) {
       + '<div class="hr-row" data-sec="hair">' + sl('dens', 'Hairs per cm²', 1, 300, 1, 'How many hairs grow on each square centimetre of skin (where Length is above 0)') + sl('len', 'Longest (mm)', 1, 300, 1, 'The length of the hairs where Length is white. Up to 10 cm they lie any way; longer, they turn towards the feet and hang')
       + sl('thick', 'Thickest (µm)', 10, 200, 1, 'The thickness of the hairs where Thickness is white (fine body hair about 20-40, coarse 80-120 micrometres)')
       + sl('bend', 'Lying down', 0, 1, 0.01, '0: standing off the skin; 1: lying flat on it, towards the feet') + sl('rand', 'Length variety', 0, 1, 0.01, 'Some hairs shorter than the map says, at random') + sl('gloss', 'Shine', 0, 1, 0.01, 'How much the hairs shine where they catch the light (a sheen that moves along them as they bend)') + '</div>'
-      + '<div class="hr-row" data-sec="tex"><span style="opacity:.85">Tool</span>'
-      + '<span style="width:8px"></span><button class="hr-b" data-ht="brush" title="Paint the value">Brush</button><button class="hr-b" data-ht="erase" title="Length and opacity to 0; colour back to the default">Eraser</button><button class="hr-b" data-ht="pick" title="Pick the value (or the colour) from the map: click a point on it or on the 3D model; then back to the brush. Alt+click with the brush does the same">Pick</button>'
-      + '<button class="hr-b hr-fill" title="The whole map to the value">Fill</button><button class="hr-b hr-clear" title="The map back to its start: no hair, fully visible, the default colour">Clear</button><button class="hr-b hr-undo" title="Undo (Ctrl+Z)">Undo</button></div>'
+      + '<div class="hr-row" data-sec="tex" style="padding-top:8px">'
+      + '<button class="hr-b hr-i" data-ht="brush" title="Brush: paint the value">' + IC.brush + '</button><button class="hr-b hr-i" data-ht="erase" title="Eraser: no hair; the skin’s colour, relief and opacity back to the skin as it is">' + IC.erase + '</button><button class="hr-b hr-i" data-ht="pick" title="Pick: the value (or the colour) from the map, a click on it or on the 3D model; then back to the brush. Alt+click with the brush does the same">' + IC.pick + '</button>'
+      + '<span style="width:10px"></span><button class="hr-b hr-i hr-fill" title="Fill: the whole map to the value">' + IC.fill + '</button><button class="hr-b hr-i hr-clear" title="Clear: the map back to its start">' + IC.clear + '</button><button class="hr-b hr-i hr-undo" title="Undo (Ctrl+Z)">' + IC.undo + '</button></div>'
       + '<div class="hr-row" data-sec="tex">' + sl('brush', 'Size', 2, 300, 1, 'The brush, in pixels of the map ([ and ] change it)') + sl('soft', 'Softness', 0, 1, 0.01, '0: a hard edge; 1: fading from the middle') + sl('flow', 'Strength', 0.02, 1, 0.01, 'How much each dab covers')
       + '<label class="hr-s hr-val" title="The value painted: white = 1 (Length: the longest; Opacity: visible), black = 0"><span>Value</span><input type="range" class="hr-vin" min="0" max="1" step="0.01"><b class="hr-vv"></b></label>'
       + '<label class="hr-s hr-colw" title="The colour painted"><span>Colour</span><input type="color" class="hr-cin" style="width:36px;height:18px;padding:0;border:1px solid #2a303b;background:none"></label>'
       + '<label style="display:flex;gap:5px;align-items:center" title="Paint on the skin in the 3D view too (a drag on the skin paints; beside it, the view turns as usual)"><input type="checkbox" class="hr-3d" style="margin:0;accent-color:#7b8cff">Paint on the 3D model</label></div>'
-      + '<div class="hr-tabs" data-sec="tex">' + HAIR_LAYERS.map(function (L) {
-        var hint = { len: 'grey × longest', op: '0 hidden · 1 seen', col: 'dark, blond…', curl: '0 straight · 1 curly', thick: 'grey × thickest', skin: 'the skin’s own', rel: 'grey flat · white up', sop: '1 as is · 0 clear' }[L[0]];
-        return '<button class="hr-tab" data-hl="' + L[0] + '" title="Paint the ' + L[1] + ' map"><canvas class="hr-th" data-th="' + L[0] + '" width="44" height="26"></canvas><span style="line-height:1.15;text-align:left"><b>' + L[1] + '</b><br><small style="opacity:.7">' + hint + '</small></span></button>';
-      }).join('')
-      + '<div class="hr-swr" title="What the brush paints (click: change it)"><span style="opacity:.8">Painting</span><span class="hr-sw"></span><b class="hr-swt"></b></div></div>'
+      + '<div class="hr-tabs" data-sec="tex" style="align-items:center;gap:8px;margin:6px 10px 6px"><span style="opacity:.85">Map</span>'
+      + '<canvas class="hr-th" data-th="' + HAIR.layer + '" width="44" height="26" style="width:44px;height:26px;border-radius:3px;background:#000;border:1px solid #2a303b"></canvas>'
+      + '<select class="hr-sel hr-lsel" title="The map being painted"><optgroup label="Skin">' + HAIR_LAYERS.filter(function (L) { return SKMAP[L[0]]; }).map(function (L) { return '<option value="' + L[0] + '">' + L[1] + '</option>'; }).join('')
+      + '</optgroup><optgroup label="Hair">' + HAIR_LAYERS.filter(function (L) { return !SKMAP[L[0]]; }).map(function (L) { return '<option value="' + L[0] + '">Hair ' + L[1].toLowerCase() + '</option>'; }).join('') + '</optgroup></select>'
+      + '<small class="hr-lhint" style="opacity:.7"></small>'
+      + '<div class="hr-swr" style="padding:0" title="What the brush paints (click: change it)"><span style="opacity:.8">Painting</span><span class="hr-sw"></span><b class="hr-swt"></b></div></div>'
       + '<div class="hr-c" data-sec="tex"><canvas class="hr-cv"></canvas><div class="hr-msg" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;opacity:.85"></div></div>'
       + '<div class="hr-row" style="padding:2px 10px 0"><b class="hr-st" style="font-weight:600;opacity:.95"></b></div>'
       + '<div class="hr-row" data-sec="tex" style="padding:4px 10px 8px;opacity:.7"><span class="hr-ft" style="flex:1">The skin laid flat: the head at the top, the front in the middle, the back seam at both sides, the legs at the bottom. Wheel: zoom · right-drag: move · [ ]: brush size</span><button class="hr-b hr-exp" title="The four maps as PNG files: to a dataset or a download, to keep them safe or use them elsewhere">Export</button><button class="hr-b hr-imp" title="Maps back from PNG files (named with length, opacity, colour, curliness)">Import</button><input type="file" class="hr-impf" accept="image/*" multiple style="display:none"><button class="hr-b hr-fit">Fit</button></div>';
@@ -3433,7 +3484,7 @@ function render(ctx) {
       });
       inp.addEventListener('change', function () { keepView(true); });
     });
-    p.querySelectorAll('[data-hl]').forEach(function (b) { b.onclick = function () { HAIR.layer = b.getAttribute('data-hl'); hairPanelSync(); hairDraw(); }; });
+    q('.hr-lsel').addEventListener('change', function () { HAIR.layer = this.value; hairPanelSync(); hairDraw(); });
     p.querySelectorAll('[data-ht]').forEach(function (b) { b.onclick = function () { HAIR.tool = b.getAttribute('data-ht'); hairPanelSync(); }; });
     q('.hr-vin').addEventListener('input', function () { HAIR.val = +this.value; q('.hr-vv').textContent = Math.round(HAIR.val * 100) + '%'; hairSwatch(); });
     q('.hr-cin').addEventListener('input', function () { if (HAIR.layer === 'skin') HAIR.skinCol = this.value; else HAIR.paintCol = this.value; hairSwatch(); });
@@ -3470,7 +3521,7 @@ function render(ctx) {
         im.src = url;
       });
     };
-    q('.hr-3d').onchange = function () { HAIR.paint3d = this.checked; renderer.domElement.style.cursor = HAIR.paint3d ? 'crosshair' : ''; };
+    q('.hr-3d').onchange = function () { HAIR.paint3d = this.checked; renderer.domElement.style.cursor = HAIR.paint3d ? 'crosshair' : ''; if (!HAIR.paint3d) hairCursor(null); };
     p.addEventListener('keydown', function (e) {
       if (e.key === '[' || e.key === ']') { HAIR.brush = Math.max(2, Math.min(300, HAIR.brush * (e.key === ']' ? 1.2 : 1 / 1.2))); hairPanelSync(); hairDraw(); }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); hairUndo(); }
@@ -3523,7 +3574,9 @@ function render(ctx) {
     var p = HAIR.panel; if (!p) return;
     p.querySelector('.hr-on').checked = HAIR.on;
     p.querySelectorAll('[data-hs]').forEach(function (inp) { var k = inp.getAttribute('data-hs'); inp.value = HAIR[k]; p.querySelector('[data-hv="' + k + '"]').textContent = hairFmt(k); });
-    p.querySelectorAll('[data-hl]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-hl') === HAIR.layer); });
+    var lsel = p.querySelector('.hr-lsel'); if (lsel) lsel.value = HAIR.layer;
+    var lth = p.querySelector('.hr-th'); if (lth) lth.setAttribute('data-th', HAIR.layer);
+    var lh = p.querySelector('.hr-lhint'); if (lh) lh.textContent = { len: 'grey × longest', op: '0 hidden · 1 seen', col: 'dark, blond…', curl: '0 straight · 1 curly', thick: 'grey × thickest', skin: 'the skin’s own colour where painted', rel: 'grey flat · white raised · black sunken', sop: 'white as it is · black clear' }[HAIR.layer] || '';
     p.querySelectorAll('[data-ht]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-ht') === HAIR.tool); });
     var colL = HAIR.layer === 'col' || HAIR.layer === 'skin';
     p.querySelector('.hr-val').style.display = colL ? 'none' : 'flex';
@@ -3681,7 +3734,14 @@ function render(ctx) {
     return null;
   }
   (function () {
-    var last = null, lastT = 0;
+    var last = null, lastT = 0, hovT = 0;
+    // the brush's ring follows the pointer over the skin while painting on the model is on
+    el.addEventListener('pointermove', function (ev) {
+      if (!HAIR.paint3d) { if (HCUR && HCUR.visible) HCUR.visible = false; return; }
+      var now = performance.now(); if (now - hovT < 35) return; hovT = now;
+      hairCursor(ev.target === renderer.domElement ? ev : null);
+    }, true);
+    el.addEventListener('pointerleave', function () { hairCursor(null); });
     el.addEventListener('pointerdown', function (ev) {
       if (!HAIR.paint3d || ev.button !== 0 || ev.target !== renderer.domElement || !HAIR.panel || HAIR.panel.style.display === 'none') return;
       var m = hairHit(ev); if (!m) return;                  // (beside the skin: the view turns as usual)
@@ -4131,12 +4191,12 @@ function render(ctx) {
     lookEl.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;padding:0 10px 6px;font-size:11.5px';
     lookEl.innerHTML = '<label style="display:flex;gap:5px;align-items:center"><input class="lk-tex" type="checkbox"' + (TEX.on ? ' checked' : '') + ' style="margin:0;accent-color:#7b8cff">Tissue textures</label>'
       + '<label class="lk-balls-l" style="display:none;gap:5px;align-items:center" title="The spheres of the soft-body model, moving with the tissue"><input class="lk-balls" type="checkbox"' + (BALLS.on ? ' checked' : '') + ' style="margin:0;accent-color:#7b8cff">Metaballs</label>'
-      + '<span class="lk-skin-l" style="display:' + (SKINLOOK.mat ? 'flex' : 'none') + ';gap:5px;align-items:center"><label style="display:flex;gap:5px;align-items:center" title="On: the skin solid, in skin colour. Off: see-through, clear where it faces you"><input class="lk-skin" type="checkbox"' + (SKINLOOK.solid ? ' checked' : '') + ' style="margin:0;accent-color:#7b8cff">Solid skin</label><button class="pt-b" data-skg="1" title="Skin settings: colour, skin type, red tones, bumps, gloss, see-through or solid" style="padding:0 5px">⚙</button><button class="pt-b" data-hairg="1" title="Body hair: paint where it grows, how long, how visible, its colour" style="padding:0 5px">✂</button></span>'
+      + '<span class="lk-skin-l" style="display:' + (SKINLOOK.mat ? 'flex' : 'none') + ';gap:5px;align-items:center"><button class="pt-b" data-skg="1" title="The skin: its look (solid or see-through, colours, relief, gloss), its hair, and the maps painted on it" style="padding:1px 8px">Skin settings</button></span>'
       + '<label style="display:flex;gap:5px;align-items:center" title="Soft shadows from the light at the camera across the model, and a soft glow on the brightest highlights (heavier for the graphics card)"><input class="lk-enh" type="checkbox"' + (ENH.on ? ' checked' : '') + ' style="margin:0;accent-color:#7b8cff">Enhance (shadows, bloom)</label>';
     var body = partsEl.querySelector('.pt-body'); body.insertBefore(lookEl, body.firstChild);
     lookEl.querySelector('.lk-tex').addEventListener('change', function () { texturesOn(this.checked); });
     lookEl.querySelector('.lk-balls').addEventListener('change', function () { ballsShow(this.checked); });
-    lookEl.querySelector('.lk-skin').addEventListener('change', function () { skinSolid(this.checked); keepView(true); });
+    var lks = lookEl.querySelector('.lk-skin'); if (lks) lks.addEventListener('change', function () { skinSolid(this.checked); keepView(true); });
     lookEl.querySelector('.lk-enh').addEventListener('change', function () { ENH.on = this.checked; cq('.c-enh').checked = ENH.on; enhanceApply(); keepView(true); });
   }
   function partKey(p) { return (PARTS.files > 1 ? p.file.replace(/\.(glb|gltf)$/i, '').replace(/_anatomy$/, '') + ' · ' : '') + (p.group || 'parts'); }
@@ -4184,8 +4244,8 @@ function render(ctx) {
   }
   partsEl.addEventListener('click', function (e) {
     var t = e.target;
-    if (t.closest && t.closest('[data-skg]')) { e.stopPropagation(); skinPanelToggle(); return; }
-    if (t.closest && t.closest('[data-hairg]')) { e.stopPropagation(); hairPanelToggle(!(HAIR.panel && HAIR.panel.style.display !== 'none' && HAIR.sec === 'hair'), 'hair'); return; }
+    if (t.closest && t.closest('[data-skg]')) { e.stopPropagation(); hairPanelToggle(null, HAIR.sec); return; }
+    if (t.closest && t.closest('[data-hairg]')) { e.stopPropagation(); hairPanelToggle(!(HAIR.open && HAIR.sec === 'hair'), 'hair'); return; }
     if (t.matches('[data-gc]')) { var k = t.getAttribute('data-gc'); partsShow(PARTS.list.map(function (p, i) { return partKey(p) === k ? i : -1; }).filter(function (i) { return i >= 0; }), t.checked); return; }
     if (t.matches('[data-pc]')) { partsShow([+t.getAttribute('data-pc')], t.checked); return; }
     var g = t.closest('.pt-g'); if (g) { var gk = g.getAttribute('data-g'); PARTS.open[gk] = !PARTS.open[gk]; partsDraw(); return; }
