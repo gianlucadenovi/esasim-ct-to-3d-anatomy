@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 133 · view, JavaScript: function render(ctx)
+// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 134 · view, JavaScript: function render(ctx)
 // The project's 3D view: draws whatever the project gives it (scenes, 3D files, live positions, robots with any number of joints, several at once, fleets, rockets, vehicles), with the models, textures a
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-28
@@ -2853,7 +2853,7 @@ function render(ctx) {
   function skinPanelSync() {
     if (!skinPanel) return;
     skinPanel.querySelectorAll('[data-sk]').forEach(function (el) { el.value = SKINV[el.getAttribute('data-sk')]; });
-    skinPanel.querySelectorAll('[data-skv]').forEach(function (el) { el.textContent = skinFmt(SKINV[el.getAttribute('data-skv')]); });
+    skinPanel.querySelectorAll('[data-skv]').forEach(function (el) { if (el !== document.activeElement) el.value = skinFmt(SKINV[el.getAttribute('data-skv')]); });
     skinPanel.querySelector('.sk-solid').checked = SKINLOOK.solid;
   }
   // (the skin's settings are the Look tab of the Skin panel)
@@ -2864,7 +2864,7 @@ function render(ctx) {
   function skinPanelMake() {
     skinPanel = document.createElement('div');
     skinPanel.style.cssText = 'position:absolute;left:256px;top:64px;width:290px;max-height:calc(100% - 90px);display:none;flex-direction:column;background:rgba(10,14,22,.84);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.08);border-radius:10px;pointer-events:auto;overflow:hidden;font-size:11.5px';
-    var h = ['<style>.sk-r{display:flex;align-items:center;gap:6px;padding:2px 0}.sk-r .l{flex:1;min-width:0;opacity:.85}.sk-r input[type=range]{width:100px;accent-color:#7b8cff}.sk-r .v{width:34px;text-align:right;font-variant-numeric:tabular-nums;opacity:.8}'
+    var h = ['<style>.sk-r{display:flex;align-items:center;gap:6px;padding:2px 0}.sk-r .l{flex:1;min-width:0;opacity:.85}.sk-r input[type=range]{width:100px;accent-color:#7b8cff}.sk-r .v{width:58px;text-align:right;font-variant-numeric:tabular-nums;background:#1b2029;color:#e8ecf2;border:1px solid #2a303b;border-radius:4px;font:inherit;font-size:11px;padding:1px 3px}'
       + '.sk-h{font-weight:650;padding:8px 0 2px}.sk-b{all:unset;cursor:pointer;padding:1px 7px;border:1px solid #2a303b;border-radius:6px}.sk-b:hover{border-color:#7b8cff}.sk-r input[type=color]{width:36px;height:18px;padding:0;border:1px solid #2a303b;background:none;cursor:pointer}</style>',
       '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px 4px"><b style="flex:1">⚙ Skin</b><button class="sk-b sk-reset" title="Back to the defaults">Reset</button><button class="sk-b sk-copy" title="The values as JSON: to send, or to paste in the Skin settings of the 3D view as its defaults">Copy values</button><button class="sk-b sk-x" title="Close">×</button></div>',
       '<div class="sk-body" style="overflow:auto;padding:0 10px 10px">'];
@@ -2873,7 +2873,7 @@ function render(ctx) {
       else if (r[0] === 'solid') h.push('<label class="sk-r"><input type="checkbox" class="sk-solid" style="margin:0;accent-color:#7b8cff"><span class="l">Solid, in skin colour (off: see-through)</span></label>');
       else if (r[0] === 'type') h.push('<div class="sk-r"><span class="l">Skin type (Fitzpatrick)</span><select class="sk-type" style="background:#1b2029;color:#e8ecf2;border:1px solid #2a303b;border-radius:6px;font:inherit;font-size:11.5px"><option value="">Custom</option>' + SKIN_TYPES.map(function (t) { return '<option value="' + t[0] + '">' + esc(t[1]) + '</option>'; }).join('') + '</select></div>');
       else if (r[2] === 'color') h.push('<label class="sk-r"><span class="l">' + esc(r[1]) + '</span><input type="color" data-sk="' + r[0] + '"></label>');
-      else h.push('<label class="sk-r"><span class="l">' + esc(r[1]) + '</span><input type="range" data-sk="' + r[0] + '" min="' + r[2] + '" max="' + r[3] + '" step="' + r[4] + '"><span class="v" data-skv="' + r[0] + '"></span></label>');
+      else h.push('<label class="sk-r"><span class="l">' + esc(r[1]) + '</span><input type="range" data-sk="' + r[0] + '" min="' + r[2] + '" max="' + r[3] + '" step="' + r[4] + '"><input type="number" class="v" data-skv="' + r[0] + '" min="' + r[2] + '" max="' + r[3] + '" step="' + r[4] + '"></label>');
     });
     h.push('<textarea class="sk-json" spellcheck="false" style="display:none;width:100%;box-sizing:border-box;height:120px;margin-top:8px;background:#1b2029;color:#e8ecf2;border:1px solid #2a303b;border-radius:6px;font:11px ui-monospace,monospace"></textarea>');
     h.push('<div class="sk-jrow" style="display:none;gap:6px;margin-top:4px;align-items:center"><span class="sk-msg" style="flex:1;opacity:.75"></span><button class="sk-b sk-apply" title="Use the values in the box">Apply</button></div></div>');
@@ -2882,12 +2882,18 @@ function render(ctx) {
     ['pointerdown', 'mousedown', 'touchstart', 'wheel', 'keydown'].forEach(function (ev) { skinPanel.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
     var q = function (s) { return skinPanel.querySelector(s); };
     skinPanel.addEventListener('input', function (e) {
-      var t = e.target, k = t.getAttribute && t.getAttribute('data-sk'); if (!k) return;
+      var t = e.target, kn = t.getAttribute && t.getAttribute('data-skv');
+      if (kn && t.type === 'number') {                        // (a value typed in its box: the slider follows)
+        var nv = parseFloat(t.value); if (!isFinite(nv)) return;
+        SKINV[kn] = nv; var rg = skinPanel.querySelector('[data-sk="' + kn + '"]'); if (rg) rg.value = nv;
+        q('.sk-type').value = ''; skinApply(); keepView(); return;
+      }
+      var k = t.getAttribute && t.getAttribute('data-sk'); if (!k) return;
       SKINV[k] = t.type === 'color' ? t.value : +t.value;
-      var vs = skinPanel.querySelector('[data-skv="' + k + '"]'); if (vs) vs.textContent = skinFmt(SKINV[k]);
+      var vs = skinPanel.querySelector('[data-skv="' + k + '"]'); if (vs && vs !== document.activeElement) vs.value = skinFmt(SKINV[k]);
       q('.sk-type').value = ''; skinApply(); keepView();
     });
-    skinPanel.addEventListener('change', function (e) { if (e.target.getAttribute && e.target.getAttribute('data-sk')) keepView(true); });
+    skinPanel.addEventListener('change', function (e) { if (e.target.getAttribute && (e.target.getAttribute('data-sk') || e.target.getAttribute('data-skv'))) { keepView(true); skinPanelSync(); } });
     q('.sk-solid').addEventListener('change', function () { skinSolid(this.checked); keepView(true); });
     q('.sk-type').addEventListener('change', function () {
       var v = this.value, t = SKIN_TYPES.filter(function (x) { return x[0] === v; })[0]; if (!t) return;
@@ -3388,8 +3394,10 @@ function render(ctx) {
       clear: ico('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
       undo: ico('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>')
     };
-    var sl = function (k, label, min, max, step, tip) { return '<label class="hr-s" title="' + esc(tip || '') + '"><span>' + esc(label) + '</span><input type="range" data-hs="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '"><b data-hv="' + k + '"></b></label>'; };
+    var sl = function (k, label, min, max, step, tip) { return '<label class="hr-s" title="' + esc(tip || '') + '"><span>' + esc(label) + '</span><input type="range" data-hs="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '"><input type="number" class="hr-num" data-hv="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '"></label>'; };
+    var hairNum = function (k) { var v = +HAIR[k]; return Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 100) / 100; };
     p.innerHTML = '<style>.hr-b{all:unset;cursor:pointer;padding:1px 7px;border:1px solid #2a303b;border-radius:6px;white-space:nowrap}.hr-b:hover{border-color:#7b8cff}.hr-b.on{background:#2f4ae0;border-color:#2f4ae0}'
+      + '.hr-row[data-sec] .hr-s input.hr-num,.hr-s input.hr-num{width:58px;background:#1b2029;color:#e8ecf2;border:1px solid #2a303b;border-radius:4px;font:inherit;font-size:11px;padding:1px 3px;font-variant-numeric:tabular-nums}'
       + '.hr-i{display:inline-flex;align-items:center;justify-content:center;padding:3px 6px}.hr-sel{background:#1b2029;color:#e8ecf2;border:1px solid #2a303b;border-radius:6px;font:inherit;font-size:11.5px;padding:2px 4px}'
       + '.hr-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 10px}.hr-s{display:flex;align-items:center;gap:5px}.hr-s span{opacity:.85}.hr-s input{width:84px;accent-color:#7b8cff}.hr-s b{font-weight:400;opacity:.8;min-width:30px;font-variant-numeric:tabular-nums}'
       + '.hr-c{flex:1;min-height:0;position:relative;margin:0 10px;border:1px solid #2a303b;border-radius:6px;overflow:hidden;background:#05070b}.hr-c canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}'
@@ -3411,7 +3419,7 @@ function render(ctx) {
       + '<button class="hr-b hr-i" data-ht="brush" title="Brush: paint the value">' + IC.brush + '</button><button class="hr-b hr-i" data-ht="erase" title="Eraser: no hair; the skin’s colour, relief and opacity back to the skin as it is">' + IC.erase + '</button><button class="hr-b hr-i" data-ht="pick" title="Pick: the value (or the colour) from the map, a click on it or on the 3D model; then back to the brush. Alt+click with the brush does the same">' + IC.pick + '</button>'
       + '<span style="width:10px"></span><button class="hr-b hr-i hr-fill" title="Fill: the whole map to the value">' + IC.fill + '</button><button class="hr-b hr-i hr-clear" title="Clear: the map back to its start">' + IC.clear + '</button><button class="hr-b hr-i hr-undo" title="Undo (Ctrl+Z)">' + IC.undo + '</button></div>'
       + '<div class="hr-row" data-sec="tex">' + sl('brush', 'Size', 2, 300, 1, 'The brush, in pixels of the map ([ and ] change it)') + sl('soft', 'Softness', 0, 1, 0.01, '0: a hard edge; 1: fading from the middle') + sl('flow', 'Strength', 0.02, 1, 0.01, 'How much each dab covers')
-      + '<label class="hr-s hr-val" title="The value painted: white = 1 (Length: the longest; Opacity: visible), black = 0"><span>Value</span><input type="range" class="hr-vin" min="0" max="1" step="0.01"><b class="hr-vv"></b></label>'
+      + '<label class="hr-s hr-val" title="The value painted: white = 1 (Length: the longest; Opacity: visible), black = 0"><span>Value</span><input type="range" class="hr-vin" min="0" max="1" step="0.01"><input type="number" class="hr-num hr-vv" min="0" max="100" step="1"><span style="opacity:.7">%</span></label>'
       + '<label class="hr-s hr-colw" title="The colour painted"><span>Colour</span><input type="color" class="hr-cin" style="width:36px;height:18px;padding:0;border:1px solid #2a303b;background:none"></label>'
       + '<label style="display:flex;gap:5px;align-items:center" title="Paint on the skin in the 3D view too (a drag on the skin paints; beside it, the view turns as usual)"><input type="checkbox" class="hr-3d" style="margin:0;accent-color:#7b8cff">Paint on the 3D model</label></div>'
       + '<div class="hr-tabs" data-sec="tex" style="align-items:center;gap:8px;margin:6px 10px 6px"><span style="opacity:.85">Map</span>'
@@ -3477,7 +3485,7 @@ function render(ctx) {
     q('.hr-on').onchange = function () { HAIR.on = this.checked; hairBuild(); keepView(true); };
     p.querySelectorAll('[data-hs]').forEach(function (inp) {
       inp.addEventListener('input', function () {
-        var k = inp.getAttribute('data-hs'); HAIR[k] = +inp.value; p.querySelector('[data-hv="' + k + '"]').textContent = hairFmt(k);
+        var k = inp.getAttribute('data-hs'); HAIR[k] = +inp.value; var nb = p.querySelector('[data-hv="' + k + '"]'); if (nb && nb !== document.activeElement) nb.value = hairNum(k);
         if (k === 'dens' || k === 'len' || k === 'bend' || k === 'rand' || k === 'curl') hairSoon();
         if (k === 'gloss' && HAIR.lines) HAIR.lines.material.uniforms.uGloss.value = HAIR.gloss;
         if (k === 'thick' && HAIR.lines) HAIR.lines.material.uniforms.uThick.value = HAIR.thick * 1e-6 * HAIR.U;
@@ -3486,7 +3494,17 @@ function render(ctx) {
     });
     q('.hr-lsel').addEventListener('change', function () { HAIR.layer = this.value; hairPanelSync(); hairDraw(); });
     p.querySelectorAll('[data-ht]').forEach(function (b) { b.onclick = function () { HAIR.tool = b.getAttribute('data-ht'); hairPanelSync(); }; });
-    q('.hr-vin').addEventListener('input', function () { HAIR.val = +this.value; q('.hr-vv').textContent = Math.round(HAIR.val * 100) + '%'; hairSwatch(); });
+    q('.hr-vin').addEventListener('input', function () { HAIR.val = +this.value; var vv = q('.hr-vv'); if (vv !== document.activeElement) vv.value = Math.round(HAIR.val * 100); hairSwatch(); });
+    q('.hr-vv').addEventListener('input', function () { var v = parseFloat(this.value); if (!isFinite(v)) return; HAIR.val = Math.max(0, Math.min(1, v / 100)); q('.hr-vin').value = HAIR.val; hairSwatch(); });
+    // a value typed in a box: its slider moves too (and does what the slider does)
+    p.querySelectorAll('[data-hv]').forEach(function (nb) {
+      nb.addEventListener('input', function () {
+        var k = nb.getAttribute('data-hv'), v = parseFloat(nb.value); if (!isFinite(v)) return;
+        var rg = p.querySelector('[data-hs="' + k + '"]'); if (!rg) return;
+        rg.value = v; rg.dispatchEvent(new Event('input'));
+      });
+      nb.addEventListener('change', function () { hairPanelSync(); keepView(true); });
+    });
     q('.hr-cin').addEventListener('input', function () { if (HAIR.layer === 'skin') HAIR.skinCol = this.value; else HAIR.paintCol = this.value; hairSwatch(); });
     q('.hr-swr').onclick = function () { if (HAIR.layer === 'col' || HAIR.layer === 'skin') q('.hr-cin').click(); else q('.hr-vin').focus(); };
     q('.hr-fill').onclick = function () { hairFill(false); };
@@ -3573,7 +3591,7 @@ function render(ctx) {
   function hairPanelSync() {
     var p = HAIR.panel; if (!p) return;
     p.querySelector('.hr-on').checked = HAIR.on;
-    p.querySelectorAll('[data-hs]').forEach(function (inp) { var k = inp.getAttribute('data-hs'); inp.value = HAIR[k]; p.querySelector('[data-hv="' + k + '"]').textContent = hairFmt(k); });
+    p.querySelectorAll('[data-hs]').forEach(function (inp) { var k = inp.getAttribute('data-hs'); inp.value = HAIR[k]; var nb = p.querySelector('[data-hv="' + k + '"]'); if (nb && nb !== document.activeElement) nb.value = Math.abs(+HAIR[k]) >= 10 ? Math.round(+HAIR[k]) : Math.round(+HAIR[k] * 100) / 100; });
     var lsel = p.querySelector('.hr-lsel'); if (lsel) lsel.value = HAIR.layer;
     var lth = p.querySelector('.hr-th'); if (lth) lth.setAttribute('data-th', HAIR.layer);
     var lh = p.querySelector('.hr-lhint'); if (lh) lh.textContent = { len: 'grey × longest', op: '0 hidden · 1 seen', col: 'dark, blond…', curl: '0 straight · 1 curly', thick: 'grey × thickest', skin: 'the skin’s own colour where painted', rel: 'grey flat · white raised · black sunken', sop: 'white as it is · black clear' }[HAIR.layer] || '';
@@ -3581,7 +3599,7 @@ function render(ctx) {
     var colL = HAIR.layer === 'col' || HAIR.layer === 'skin';
     p.querySelector('.hr-val').style.display = colL ? 'none' : 'flex';
     p.querySelector('.hr-colw').style.display = colL ? 'flex' : 'none';
-    p.querySelector('.hr-vin').value = HAIR.val; p.querySelector('.hr-vv').textContent = Math.round(HAIR.val * 100) + '%';
+    p.querySelector('.hr-vin').value = HAIR.val; var vv0 = p.querySelector('.hr-vv'); if (vv0 !== document.activeElement) vv0.value = Math.round(HAIR.val * 100);
     p.querySelector('.hr-cin').value = HAIR.layer === 'skin' ? HAIR.skinCol : (HAIR.paintCol || HAIR.col);
     p.querySelector('.hr-3d').checked = HAIR.paint3d;
     hairSwatch();
