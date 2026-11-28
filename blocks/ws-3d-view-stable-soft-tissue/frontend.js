@@ -1,5 +1,5 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 131 · view, JavaScript: function render(ctx)
+// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 132 · view, JavaScript: function render(ctx)
 // The project's 3D view: draws whatever the project gives it (scenes, 3D files, live positions, robots with any number of joints, several at once, fleets, rockets, vehicles), with the models, textures a
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
 // Saved: 2026-11-28
@@ -3343,7 +3343,7 @@ function render(ctx) {
     p.innerHTML = '<style>.hr-b{all:unset;cursor:pointer;padding:1px 7px;border:1px solid #2a303b;border-radius:6px;white-space:nowrap}.hr-b:hover{border-color:#7b8cff}.hr-b.on{background:#2f4ae0;border-color:#2f4ae0}'
       + '.hr-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 10px}.hr-s{display:flex;align-items:center;gap:5px}.hr-s span{opacity:.85}.hr-s input{width:84px;accent-color:#7b8cff}.hr-s b{font-weight:400;opacity:.8;min-width:30px;font-variant-numeric:tabular-nums}'
       + '.hr-c{flex:1;min-height:0;position:relative;margin:0 10px;border:1px solid #2a303b;border-radius:0 6px 6px 6px;overflow:hidden;background:#05070b}.hr-c canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}'
-      + '.hr-tabs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px;margin:6px 10px 0;position:relative;z-index:1}.hr-sk{flex:1;min-height:0;display:flex;flex-direction:column}.hr-sk[style*="none"]{display:none!important}'
+      + '.hr-tabs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px;margin:6px 10px 0;position:relative;z-index:1}.hr-sk{flex:1;min-height:0;display:flex;flex-direction:column}.hr-row[data-sec="hair"]{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:6px 10px;overflow:auto}.hr-row[data-sec="hair"] .hr-s{gap:6px;padding:2px 0}.hr-row[data-sec="hair"] .hr-s span{flex:1;min-width:0}.hr-row[data-sec="hair"] .hr-s input{width:160px}.hr-row[data-sec="hair"] .hr-s b{width:40px;text-align:right}.hr-sk[style*="none"]{display:none!important}'
       + '.hr-tab{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;padding:4px 9px 5px 4px;border:1px solid #2a303b;border-bottom:none;border-radius:6px 6px 0 0;background:#0d1119;opacity:.75;margin-bottom:-1px}'
       + '.hr-tab:hover{opacity:1}.hr-tab.on{background:#05070b;opacity:1;border-color:#7b8cff;box-shadow:inset 0 2px 0 #7b8cff;padding-bottom:6px}.hr-tab canvas{width:34px;height:22px;border-radius:3px;background:#000}'
       + '.hr-swr{margin-left:auto;display:flex;align-items:center;gap:6px;padding:0 2px 5px;cursor:pointer}.hr-sw{width:30px;height:20px;border-radius:4px;border:1px solid #9aa4b8;box-shadow:inset 0 0 0 1px #000}.hr-swt{font-weight:600;font-variant-numeric:tabular-nums}</style>'
