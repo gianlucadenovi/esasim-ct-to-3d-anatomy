@@ -7,6 +7,20 @@
     "datasets": [],
     "assets": [
         {
+            "path": "covers/cover.jpg",
+            "size": 25888,
+            "sha256": "b570e6991d7430c4c29b8969a5164ffda1d1be4d3182b92ce1fe4579f0c231f1",
+            "zip": "assets/covers/cover.jpg",
+            "in": "repo"
+        },
+        {
+            "path": "covers/ct.webp",
+            "size": 49880,
+            "sha256": "f24f149be09c5b418c8ee06d237927c080d4e646073c19cae96b5bbaf5978996",
+            "zip": "assets/covers/ct.webp",
+            "in": "repo"
+        },
+        {
             "path": "textures/esacode-logo.png",
             "size": 25614,
             "sha256": "5165bee68f3a011323761eb87cfae64a9f5076c092c6f27f2627a1a1820c1091",
@@ -14,5 +28,5 @@
             "in": "repo"
         }
     ],
-    "saved": "2026-11-15T06:50:42+00:00"
+    "saved": "2026-11-29T19:19:48+00:00"
 }
