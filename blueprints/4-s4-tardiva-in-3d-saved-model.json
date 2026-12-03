@@ -1,0 +1,56 @@
+{
+    "esasim": {
+        "kind": "blueprint",
+        "flow_id": 176
+    },
+    "name": "4 · S4_TARDIVA in 3D (saved model)",
+    "description": "The 3D anatomy, the CT on the cut and the skin of case S4_TARDIVA exactly as run #983 made them, kept in the project's assets: nothing is segmented or rebuilt, so the model and its skin's layout never change.",
+    "published_version": 0,
+    "updated": "2026-12-03 20:58:33",
+    "graph": {
+        "nodes": [
+            {
+                "id": "saved",
+                "type": "project-assets",
+                "x": 0,
+                "y": 0,
+                "params": {
+                    "files": "s4-tardiva/S4_TARDIVA_anatomy.glb, s4-tardiva/S4_TARDIVA_ct.ctvol, s4-tardiva/S4_TARDIVA_softbody.json"
+                },
+                "title": "S4_TARDIVA, as run #983 made it"
+            },
+            {
+                "id": "anatomy",
+                "type": "ws-3d-view-stable-soft-tissue",
+                "x": 420,
+                "y": 0,
+                "params": {
+                    "environment": "night",
+                    "quality": "high",
+                    "floor": false,
+                    "models": "one at a time",
+                    "grid": false,
+                    "mouse_mode": "The model"
+                },
+                "title": "3D anatomy · S4_TARDIVA"
+            }
+        ],
+        "edges": [
+            {
+                "id": "saved.files>anatomy.scene",
+                "from": {
+                    "node": "saved",
+                    "port": "files"
+                },
+                "to": {
+                    "node": "anatomy",
+                    "port": "scene"
+                }
+            }
+        ],
+        "notes": [],
+        "dash": {
+            "items": []
+        }
+    }
+}

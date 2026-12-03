@@ -325,7 +325,7 @@ An [EsaSim](https://esacode.com/) project of the workspace Gianluca De Novi's wo
 - [1 · CT to 3D anatomy (expert labels)](blueprints/1-ct-to-3d-anatomy-expert-labels.json) · 9 blocks · version 5
 - [2 · Soft tissue under gravity](blueprints/2-soft-tissue-under-gravity.json) · 5 blocks · version 6
 - [3 · Segment any CT automatically (TotalSegmentator)](blueprints/3-segment-any-ct-automatically-totalsegmentator.json) · 16 blocks · version 6
-- [Maintenance · Keep S4_TARDIVA's model in the assets](blueprints/maintenance-keep-s4-tardiva-s-model-in-the-assets.json) · 1 block
+- [4 · S4_TARDIVA in 3D (saved model)](blueprints/4-s4-tardiva-in-3d-saved-model.json) · 2 blocks
 
 ### Workspace blocks it uses
 
@@ -337,7 +337,6 @@ An [EsaSim](https://esacode.com/) project of the workspace Gianluca De Novi's wo
 - [Segment CT automatically (TotalSegmentator)](blocks/ws-segment-ct-automatically-totalsegmen) · version 9
 - [Score segmentation against experts](blocks/ws-score-segmentation-against-experts) · version 2
 - [Load a CT](blocks/ws-load-a-ct) · version 14
-- [Fetch files from the web](blocks/ws-fetch-files-from-the-web) · version 2
 
 ### Assets
 

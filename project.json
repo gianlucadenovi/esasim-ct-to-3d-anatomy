@@ -30,10 +30,10 @@
             "nodes": 16
         },
         {
-            "name": "Maintenance · Keep S4_TARDIVA's model in the assets",
-            "file": "blueprints/maintenance-keep-s4-tardiva-s-model-in-the-assets.json",
+            "name": "4 · S4_TARDIVA in 3D (saved model)",
+            "file": "blueprints/4-s4-tardiva-in-3d-saved-model.json",
             "published_version": 0,
-            "nodes": 1
+            "nodes": 2
         }
     ],
     "blocks": [
@@ -76,11 +76,6 @@
             "id": "ws-load-a-ct",
             "version": 14,
             "name": "Load a CT"
-        },
-        {
-            "id": "ws-fetch-files-from-the-web",
-            "version": 2,
-            "name": "Fetch files from the web"
         }
     ]
 }
