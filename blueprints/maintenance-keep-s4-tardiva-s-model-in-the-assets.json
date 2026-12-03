@@ -1,0 +1,36 @@
+{
+    "esasim": {
+        "kind": "blueprint",
+        "flow_id": 175
+    },
+    "name": "Maintenance · Keep S4_TARDIVA's model in the assets",
+    "description": "Copies the 3D anatomy, the CT for the cut and the skin that run #983 made for S4_TARDIVA into the project's assets (folder s4-tardiva), so flow 4 shows them on any worker.",
+    "published_version": 0,
+    "updated": "2026-12-03 20:55:35",
+    "graph": {
+        "nodes": [
+            {
+                "id": "fetch",
+                "type": "ws-fetch-files-from-the-web",
+                "x": 0,
+                "y": 0,
+                "params": {
+                    "base": "",
+                    "files": "S4_TARDIVA_anatomy.glb <- https://esacode.com/mcp/files/MToxOjY6OTgzOjQyMjM0OjE3OTYzMzQ4OTUe699d620a22eccb72ae086af786c09648e9772adb4efccfb09f75ec3273fa097\nS4_TARDIVA_ct.ctvol <- https://esacode.com/mcp/files/MToxOjY6OTgzOjQyMzA0OjE3OTYzMzQ4OTQbe7e484faebcd7e1eba67d4485e899168e3eba05d37a1dfa3a809f8ae8cbf888\nS4_TARDIVA_softbody.json <- https://esacode.com/mcp/files/MToxOjY6OTgzOjQyMzA1OjE3OTYzMzQ4OTM12375c3e9f23736379905a5ac8c5407511b0e42c7eab71c8bcac4c59df8c9a4b"
+                },
+                "title": "Run #983's files for S4_TARDIVA",
+                "keep": {
+                    "folder": "s4-tardiva",
+                    "ports": [
+                        "files"
+                    ]
+                }
+            }
+        ],
+        "edges": [],
+        "notes": [],
+        "dash": {
+            "items": []
+        }
+    }
+}

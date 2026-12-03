@@ -1,8 +1,8 @@
 // ── EsaSim block ──────────────────────────────────────────────────────
-// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 134 · view, JavaScript: function render(ctx)
+// 3D view (stable soft tissue) (ws-3d-view-stable-soft-tissue) · version 139 · view, JavaScript: function render(ctx)
 // The project's 3D view: draws whatever the project gives it (scenes, 3D files, live positions, robots with any number of joints, several at once, fleets, rockets, vehicles), with the models, textures a
 // Workspace: Gianluca De Novi's workspace · Author: Gianluca De Novi
-// Saved: 2026-11-28
+// Saved: 2026-12-03
 //
 // Inputs   ctx.input("id") gives { files, stream }; ctx.rows("id"), ctx.json("id"), ctx.text("id")
 //   scene       Anything (json, gz, glb, gltf, obj, stl, ply) Scene or 3D files · several · A scene (esasim.scene/1 JSON), 3D models and point clouds, a robot model (.robot.json.gz) and/or live telemetry; a soft-body model (esasim.softbody/1, from Soft body model) with the anatomy of the sam
@@ -41,7 +41,7 @@
 //   control_channel text      Controls: channel = "control"
 //   routes      bool      Fleets: show the routes = true
 //   heat        bool      Fleets: show the heat map = false
-//   camera      select    Camera = "free" of free | onboard: interstage | onboard: engines | onboard: grid fin | second stage…
+//   camera      select    Camera = "free" of free | onboard: interstage | onboard: engines | onboard: grid fin | second stage | drone s…
 // EsaSim rewrites these lines from the block's definition each time it is saved: change the definition, not them.
 // ── end of EsaSim block header ────────────────────────────────────────
 
@@ -2919,7 +2919,7 @@ function render(ctx) {
   // none), Opacity (grey: 0 invisible, 1 visible) and Colour (RGB). Hairs grow from the skin, so many per cm², as long
   // as Length says (times the longest), and bend towards the feet (the model's own down: they turn with it). Each case
   // keeps its own maps (its own layout), with the view.
-  var HAIR = { on: true, dens: 40, len: 20, bend: 0.6, rand: 0.35, gloss: 0.6, curl: 0, thick: 100, U: 1, S: 1024, fol: null, maps: null, lines: null, panel: null,
+  var HAIR = { offs: {}, offX: 0, offY: 0, on: true, dens: 40, len: 20, bend: 0.6, rand: 0.35, gloss: 0.6, curl: 0, thick: 100, U: 1, S: 1024, fol: null, maps: null, lines: null, panel: null,
     layer: 'len', tool: 'brush', brush: 40, soft: 0.6, flow: 0.7, val: 1, col: '#3b2a20', skinCol: '#a5654c', sec: 'hair', undo: { len: [], op: [], col: [], curl: [], thick: [], skin: [], rel: [], sop: [] },
     view: { z: 1, ox: 0, oy: 0 }, wire: null, wireKey: '', paint3d: false, store: {}, key: '', cache: null, timer: 0, saveT: 0 };
   (function () {
@@ -2934,13 +2934,14 @@ function render(ctx) {
   // freckles kept over it (the skin's shader reads the map through its layout, live while painting)
   // the skin's three painted maps on its shader: colour (Skin colour), relief (Skin relief: a height, bending the
   // normals; grey flat) and opacity (Skin opacity: white as it is, black clear, a hole when solid)
-  var SKPAINT = { tex: {}, u: { col: { value: null }, rel: { value: null }, sop: { value: null } }, on: { col: { value: 0 }, rel: { value: 0 }, sop: { value: 0 } } };
+  var SKPAINT = { tex: {}, u: { col: { value: null }, rel: { value: null }, sop: { value: null } }, on: { col: { value: 0 }, rel: { value: 0 }, sop: { value: 0 } },
+    o: { col: { value: new THREE.Vector2() }, rel: { value: new THREE.Vector2() }, sop: { value: new THREE.Vector2() } } };   // (each skin map's offset, Textures' sliders: in the layout's units)
   var SKMAP = { skin: 'col', rel: 'rel', sop: 'sop' };
   function skinPaintUpd(which) {
     var g = hairGeo();
     if (!g || !HAIR.maps) { for (var q0 in SKPAINT.on) SKPAINT.on[q0].value = 0; return; }
     if (!g.attributes.uv && HAIR.pending) return;          // (the layout made here needs the anatomy in place: with the hair)
-    if (!g.attributes.esUv) g.setAttribute('esUv', new THREE.BufferAttribute(Float32Array.from(hairLayout(g).uv), 2));
+    skinUv(g);
     (which && SKMAP[which] ? [which] : ['skin', 'rel', 'sop']).forEach(function (L) {
       var c = HAIR.maps[L], k = SKMAP[L]; if (!c) return;
       var t = SKPAINT.tex[k];
@@ -2962,7 +2963,7 @@ function render(ctx) {
     if (HAIR.bakeKey === key) return HAIR.bake;
     HAIR.bakeKey = key; HAIR.bake = null;
     var N = 2048;
-    if (!g.attributes.esUv) g.setAttribute('esUv', new THREE.BufferAttribute(Float32Array.from(hairLayout(g).uv), 2));
+    skinUv(g);
     var prevT = renderer.getRenderTarget(), prevA = renderer.autoClear, cc = new THREE.Color(), ca = renderer.getClearAlpha(), rt = null, mat = null;
     renderer.getClearColor(cc);
     try {
@@ -3036,7 +3037,7 @@ function render(ctx) {
   // the hair moves with the skin (pressed, sagging): each hair's root on its triangle, the rest of it carried along
   function hairFollow() {
     var L = HAIR.lines, F = HAIR.fol, mesh = SKINLOOK.mesh;
-    if (!L || !F || !mesh || !mesh.visible || F.g !== mesh.geometry) return;
+    if (!L || !F || !mesh || F.g !== mesh.geometry) return;   // (hidden too: else a skin moved while hidden leaves its hair behind)
     var cur = mesh.geometry.attributes.position.array, idx = mesh.geometry.index.array, out = L.geometry.attributes.position.array, R = F.rest, VS = F.vs, nh = F.fi.length;
     for (var h = 0; h < nh; h++) {
       var f = F.fi[h], a = 3 * idx[3 * f], b = 3 * idx[3 * f + 1], c = 3 * idx[3 * f + 2], w1 = F.w[2 * h], w2 = F.w[2 * h + 1], w0 = 1 - w1 - w2;
@@ -3057,12 +3058,33 @@ function render(ctx) {
   function hairOldKey() { return FILES.shown ? caseName(FILES.shown.userData.file || '').replace(/^.*[\\/]/, '') || 'case' : 'case'; }
   function hairStatus(t) { HAIR.stat = t; var e = HAIR.panel && HAIR.panel.querySelector('.hr-st'); if (e) e.textContent = t; }
   function hairGeo() { var m = SKINLOOK.mesh; return m && m.geometry && m.geometry.index ? m.geometry : null; }
+  // how far the hair maps are moved on the skin laid flat (Textures: the two sliders, % of the map; right and up
+  // positive), in pixels of the map as drawn (y down); null for the skin's own maps, which never move
+  function hairOff(L) { var o = HAIR.offs[L || HAIR.layer]; if (!o || (!+o[0] && !+o[1])) return null; return { x: (+o[0] || 0) / 100 * HAIR.S, y: -(+o[1] || 0) / 100 * HAIR.S }; }
+  // the skin's three maps read where they are moved to (its shader)
+  function hairOffApply() { for (var L in SKMAP) { var o = HAIR.offs[L] || [0, 0]; SKPAINT.o[SKMAP[L]].value.set((+o[0] || 0) / 100, (+o[1] || 0) / 100); } }
+  function hairOffsFrom(src) {
+    var r = {};
+    if (src && typeof src === 'object') for (var k in src) if (Array.isArray(src[k]) && HAIR_LAYERS.some(function (L) { return L[0] === k; })) r[k] = [+src[k][0] || 0, +src[k][1] || 0];
+    return r;
+  }
   // the skin laid flat: the Soft body model's own layout (uv) when it has one, else one made here, around the body:
   // each point by its angle round the body's long axis (the back, towards the spine, at both sides; the front in the
   // middle; the patient's right on the left) and its height (the head up), at the same scale both ways
+  // one layout for everything painted on the skin: once the skin's shader has its layout (esUv), the hair, the brush,
+  // the flat view and the export read that very array, so the hair maps can never sit elsewhere than the skin's maps
   function hairLayout(g) {
-    var n = g.attributes.position.count;
-    if (g.userData.hairL && g.userData.hairL.n === n && g.userData.hairL.has === !!g.attributes.uv) return g.userData.hairL;
+    var n = g.attributes.position.count, L = g.userData.hairL;
+    if (!(L && L.n === n && L.has === !!g.attributes.uv)) { L = hairLayoutMake(g, n); g.userData.hairL = L; }
+    var eu = g.attributes.esUv; if (eu && eu.count === n) L.uv = eu.array;
+    return L;
+  }
+  // the skin's layout on its shader (made once, from the layout above)
+  function skinUv(g) {
+    if (!g.attributes.esUv) g.setAttribute('esUv', new THREE.BufferAttribute(Float32Array.from(hairLayout(g).uv), 2));
+    return g.attributes.esUv.array;
+  }
+  function hairLayoutMake(g, n) {
     var L = { n: n, has: !!g.attributes.uv, cyl: null, uv: null };
     if (g.attributes.uv) L.uv = g.attributes.uv.array;
     else {
@@ -3076,11 +3098,13 @@ function render(ctx) {
       var C = 2 * Math.PI * r, H = y1 - y0, s = 0.96 / Math.max(C, H, 1e-9), ym = (y0 + y1) / 2, flip = false;
       var uRaw = function (x, z) { var dx = x - cx, dz = z - cz, th = Math.atan2(bx * dz - bz * dx, bx * dx + bz * dz); if (th < 0) th += 2 * Math.PI; return th / (2 * Math.PI); };
       flip = uRaw(cx + 1, cz) < 0.5;                        // (+x, the patient's left, to the right of the middle)
-      L.cyl = { uOf: function (x, y, z) { var u = uRaw(x, z); if (flip) u = 1 - u; return [0.5 + (u - 0.5) * C * s, 0.5 + (y - ym) * s]; }, span: C * s };
+      // the layout the maps were painted on, kept with them: the same at every reload, whatever is computed now
+      var P = g.userData.hairP;
+      if (P && isFinite(P.cx) && isFinite(P.cz) && P.C > 0 && P.s > 0 && isFinite(P.ym)) { cx = P.cx; cz = P.cz; C = P.C; s = P.s; ym = P.ym; flip = !!P.flip; }
+      L.cyl = { uOf: function (x, y, z) { var u = uRaw(x, z); if (flip) u = 1 - u; return [0.5 + (u - 0.5) * C * s, 0.5 + (y - ym) * s]; }, span: C * s, P: { cx: cx, cz: cz, C: C, s: s, ym: ym, flip: flip } };
       L.uv = new Float32Array(2 * n);
       for (i = 0; i < n; i++) { var q = L.cyl.uOf(p[3 * i], p[3 * i + 1], p[3 * i + 2]); L.uv[2 * i] = q[0]; L.uv[2 * i + 1] = q[1]; }
     }
-    g.userData.hairL = L;
     return L;
   }
   function hairBlank(kind) {
@@ -3114,10 +3138,29 @@ function render(ctx) {
       }
     }
     if (kept && from !== key) HAIR.store[key] = kept;     // (copied, not moved)
+    // each map's offset kept with it (older saves: one offset for the hair maps)
+    HAIR.offs = hairOffsFrom(kept && kept.offs);
+    if (kept && !kept.offs && Array.isArray(kept.off)) ['len', 'op', 'col', 'curl', 'thick'].forEach(function (L) { HAIR.offs[L] = [+kept.off[0] || 0, +kept.off[1] || 0]; });
+    hairOffApply();
+    // the layout the maps were painted on (made in the view): the one kept with them, so they never move on the body
+    if (gL && !ownLay) {
+      var nP = kept && kept.layP && typeof kept.layP === 'object' ? kept.layP : null;
+      if (JSON.stringify(nP) !== JSON.stringify(gL.userData.hairP || null)) {
+        gL.userData.hairP = nP; gL.userData.hairL = null;
+        if (gL.attributes.esUv) gL.deleteAttribute('esUv');
+        HAIR.cache = null; HAIR.wire = null; HAIR.wireKey = ''; HAIR.bakeKey = '';
+      }
+    }
     hairStatus(kept ? 'Maps restored' + (kept.t ? ' (saved ' + new Date(kept.t).toLocaleString() + ')' : '') : 'New maps (nothing saved for this skin yet)');
     var left = 0;
     if (kept) HAIR_LAYERS.forEach(function (L) {
       if (!kept[L[0]]) return;
+      var sv = kept[L[0]];
+      if (typeof sv === 'string' && sv.slice(0, 2) === 'u:') {   // (a plain map, kept as its colour)
+        var q = sv.slice(2).split(',').map(Number), cu = HAIR.maps[L[0]].getContext('2d');
+        if (q[3] > 0) { cu.clearRect(0, 0, HAIR.S, HAIR.S); cu.fillStyle = 'rgba(' + q[0] + ',' + q[1] + ',' + q[2] + ',' + (q[3] / 255) + ')'; cu.fillRect(0, 0, HAIR.S, HAIR.S); }
+        return;
+      }
       left++;
       var im = new Image();
       im.onload = im.onerror = function () {
@@ -3149,20 +3192,41 @@ function render(ctx) {
     HAIR.saveT = setTimeout(function () {
       if (!HAIR.maps) return;
       var o = {};
-      // kept small (the view's saved state is not meant for megabytes): each map at 512 px as WebP, a few tens of KB
-      try {
-        var t = document.createElement('canvas'); t.width = t.height = 512; var tg = t.getContext('2d');
-        HAIR_LAYERS.forEach(function (L) { tg.clearRect(0, 0, 512, 512); tg.drawImage(HAIR.maps[L[0]], 0, 0, 512, 512); o[L[0]] = t.toDataURL('image/webp', 0.9); });
-      } catch (e) { return; }
+      // the page keeps at most 20 KB of a view's state (more is dropped without a word, and the next reload brings
+      // back an older one): a plain map is kept as its colour; the painted ones as WebP, as large as fits
+      var uni = {}, painted = [];
+      HAIR_LAYERS.forEach(function (L) {
+        var d = HAIR.maps[L[0]].getContext('2d').getImageData(0, 0, HAIR.S, HAIR.S).data, r0 = d[0], g0 = d[1], b0 = d[2], a0 = d[3], same = true;
+        for (var i = 0; i < d.length; i += 12) if (Math.abs(d[i] - r0) > 2 || Math.abs(d[i + 1] - g0) > 2 || Math.abs(d[i + 2] - b0) > 2 || Math.abs(d[i + 3] - a0) > 2) { same = false; break; }
+        if (same) uni[L[0]] = 'u:' + [r0, g0, b0, a0].join(','); else painted.push(L[0]);
+      });
       o.t = Date.now();
+      o.offs = hairOffsFrom(HAIR.offs);                     // (each map's offset, kept with it)
+      var gP = hairGeo(), LP = gP && !gP.attributes.uv ? hairLayout(gP) : null;
+      if (LP && LP.cyl && LP.cyl.P) o.layP = LP.cyl.P;      // (the layout they are painted on: used again at every reload)
       var gS = SKINLOOK.mesh && SKINLOOK.mesh.geometry; o.lay = gS && gS.attributes.uv ? 'uv' : 'cyl';   // (which layout the maps are painted on)
-      var only = {}; only[HAIR.key] = o;                    // (the maps of the case shown; another case's are kept too if small)
-      for (var kk in HAIR.store) if (kk !== HAIR.key && JSON.stringify(HAIR.store[kk]).length < 400000) only[kk] = HAIR.store[kk];
+      for (var ku in uni) o[ku] = uni[ku];
+      // what the rest of the view's state takes, and so what is left for the maps
+      var budget = 19400 - JSON.stringify({ hair: Object.assign({}, hairState(), { store: {} }), skin: skinState() }).length - 1400;
+      var sizes = [512, 384, 320, 256, 192, 160, 128, 96, 64], fit = 0;
+      try {
+        var t = document.createElement('canvas'), tg = t.getContext('2d');
+        for (var si = 0; si < sizes.length && !fit; si++) {
+          var N = sizes[si]; t.width = t.height = N;
+          painted.forEach(function (L) { tg.clearRect(0, 0, N, N); tg.drawImage(HAIR.maps[L], 0, 0, N, N); o[L] = t.toDataURL('image/webp', 0.8); });
+          if (JSON.stringify(o).length <= budget) fit = painted.length ? N : HAIR.S;
+        }
+      } catch (e) { return; }
+      var when = new Date(o.t).toLocaleTimeString();
+      if (!fit) { hairStatus('NOT saved: the painted maps are too detailed for the view to keep (use Save… to keep them as a file)'); return; }
+      // this skin's maps; others' too while they fit (newest first)
+      var only = {}; only[HAIR.key] = o; var used = JSON.stringify(o).length;
+      Object.keys(HAIR.store).filter(function (k) { return k !== HAIR.key && HAIR.store[k]; }).sort(function (a, b) { return (HAIR.store[b].t || 0) - (HAIR.store[a].t || 0); }).forEach(function (k) {
+        var n = JSON.stringify(HAIR.store[k]).length; if (used + n <= budget) { only[k] = HAIR.store[k]; used += n; }
+      });
       HAIR.store = only;
-      var kb = Math.round(JSON.stringify(o).length / 1024), r = keepView(true), when = new Date(o.t).toLocaleTimeString();
-      hairStatus('Saving…');
-      if (r && r.then) r.then(function () { hairStatus('Saved ' + when + ' · ' + kb + ' KB'); }, function (e) { hairStatus('NOT saved (' + (e && e.message || e || 'refused') + '): use Export'); });
-      else hairStatus('Saved ' + when + ' · ' + kb + ' KB');
+      keepView(true);
+      hairStatus('Saved ' + when + ' · ' + Math.round(used / 1024) + ' KB' + (painted.length ? ' (painted maps at ' + fit + ' px)' : ''));
     }, 1200);
   }
   function hairSoon(ms) { clearTimeout(HAIR.timer); HAIR.timer = setTimeout(hairBuild, ms == null ? 250 : ms); }
@@ -3178,6 +3242,7 @@ function render(ctx) {
     if (!g.attributes.normal) g.computeVertexNormals();
     // (a skin made before it could be laid flat has no uv: its hair is even, as the maps' middle says)
     if (!g.index) return;
+    skinUv(g);                                             // (the skin's own layout: the hair reads its maps where the skin does)
     var LY = hairLayout(g);
     var pos = (g.attributes.esRest || g.attributes.position).array, nrm = g.attributes.normal.array, uv = LY.uv, idx = g.index.array;
     // the skin's unit: metres (a body is about 1 m across), else millimetres
@@ -3221,6 +3286,10 @@ function render(ctx) {
     if (!C.fl.length) return;
     var Kp = HAIR.maps.curl.getContext('2d').getImageData(0, 0, S, S).data, Lp = HAIR.maps.len.getContext('2d').getImageData(0, 0, S, S).data, Op = HAIR.maps.op.getContext('2d').getImageData(0, 0, S, S).data, Cp = HAIR.maps.col.getContext('2d').getImageData(0, 0, S, S).data;
     var Tp = HAIR.maps.thick ? HAIR.maps.thick.getContext('2d').getImageData(0, 0, S, S).data : null;
+    // each map read where it is moved to (Textures' sliders)
+    var OFS = function (L) { var o = HAIR.offs[L] || [0, 0]; return [(+o[0] || 0) / 100, (+o[1] || 0) / 100]; };
+    var oL = OFS('len'), oO = OFS('op'), oC = OFS('col'), oK = OFS('curl'), oT = OFS('thick');
+    var kAt = function (u, v, o) { var px = Math.min(S - 1, Math.max(0, Math.floor((u - o[0]) * S))), py = Math.min(S - 1, Math.max(0, Math.floor((1 - v + o[1]) * S))); return 4 * (py * S + px); };
     HAIR.U = U;
     var curl = 0; for (var ki = 0; ki < Kp.length; ki += 4 * 7) if (Kp[ki] > curl) curl = Kp[ki];   // (the curliest place painted: how many points each hair needs)
     curl /= 255;
@@ -3241,11 +3310,12 @@ function render(ctx) {
       var w0 = 1 - r1 - r2;
       var x = w0 * pos[3 * ia] + r1 * pos[3 * ib] + r2 * pos[3 * ic], y = w0 * pos[3 * ia + 1] + r1 * pos[3 * ib + 1] + r2 * pos[3 * ic + 1], z = w0 * pos[3 * ia + 2] + r1 * pos[3 * ib + 2] + r2 * pos[3 * ic + 2];
       var k = mid0, u, v;
-      if (LY.cyl) { var cu = LY.cyl.uOf(x, y, z); u = cu[0]; v = cu[1]; }   // (by the point itself: no seam to cross)
-      else { u = w0 * uv[2 * ia] + r1 * uv[2 * ib] + r2 * uv[2 * ic]; v = w0 * uv[2 * ia + 1] + r1 * uv[2 * ib + 1] + r2 * uv[2 * ic + 1]; }
-      var px = Math.min(S - 1, Math.max(0, Math.floor(u * S))), py = Math.min(S - 1, Math.max(0, Math.floor((1 - v) * S)));
-      k = 4 * (py * S + px);
-      var len = Lp[k] / 255, op = Op[k] / 255;
+      // where the skin's shader reads its maps: its layout, across the triangle (a triangle over the seam down the
+      // back takes its nearest corner's place rather than the middle of the map)
+      var ua = uv[2 * ia], ub = uv[2 * ib], uc = uv[2 * ic];
+      if (Math.max(ua, ub, uc) - Math.min(ua, ub, uc) > 0.25) { var wm = Math.max(w0, r1, r2), iv = wm === w0 ? ia : (wm === r1 ? ib : ic); u = uv[2 * iv]; v = uv[2 * iv + 1]; }
+      else { u = w0 * ua + r1 * ub + r2 * uc; v = w0 * uv[2 * ia + 1] + r1 * uv[2 * ib + 1] + r2 * uv[2 * ic + 1]; }
+      var len = Lp[kAt(u, v, oL)] / 255, op = Op[kAt(u, v, oO)] / 255;
       if (len < 0.01 || op < 0.01) continue;
       len *= L0 * (1 - HAIR.rand * rl);
       if (len < 0.0002 * U) continue;
@@ -3262,9 +3332,9 @@ function render(ctx) {
       var bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
       var th0 = 6.2832 * ((ra * 17.3) % 1) * (1 - wd) + (ra - 0.5) * 0.7 * wd;
       var vb = 0.75 + 0.5 * ((ra * 9.731) % 1);          // (strands not all alike: some lighter, some darker)
-      var cr = Math.min(1, vb * Cp[k] / 255), cg = Math.min(1, vb * Cp[k + 1] / 255), cb = Math.min(1, vb * Cp[k + 2] / 255);
-      var curlH = Kp[k] / 255, K = 3 + Math.round(curlH * 9) + hairExtra(lmm);   // (this hair's curl: the Curliness map where it grows; its points)
-      var thk = Tp ? Tp[k] / 255 : 0.7;                    // (its thickness: the Thickness map, x the thickest)
+      var kC = kAt(u, v, oC), cr = Math.min(1, vb * Cp[kC] / 255), cg = Math.min(1, vb * Cp[kC + 1] / 255), cb = Math.min(1, vb * Cp[kC + 2] / 255);
+      var curlH = Kp[kAt(u, v, oK)] / 255, K = 3 + Math.round(curlH * 9) + hairExtra(lmm);   // (this hair's curl: the Curliness map where it grows; its points)
+      var thk = Tp ? Tp[kAt(u, v, oT)] / 255 : 0.7;                    // (its thickness: the Thickness map, x the thickest)
       if (pv / 2 + K > segMax) break;
       var sx = x + nx * 0.0002 * U, sy = y + ny * 0.0002 * U, sz = z + nz * 0.0002 * U, seg = len / K;
       FI[nh] = fi; FW[2 * nh] = r1; FW[2 * nh + 1] = r2; FR[3 * nh] = x; FR[3 * nh + 1] = y; FR[3 * nh + 2] = z; VS[nh] = pv; nh++;
@@ -3355,11 +3425,9 @@ function render(ctx) {
     var hits = hrRay.intersectObject(mesh, false), hit = null;
     for (var h = 0; h < hits.length; h++) { if (PARTS && PARTS.axis !== 'off' && PARTS.plane.distanceToPoint(hits[h].point) < 0) continue; if (hits[h].face) { hit = hits[h]; break; } }
     if (!hit) { if (HCUR) HCUR.visible = false; return; }
-    var f = hit.face, LY = hairLayout(g), uv = LY.uv, pa = g.attributes.position;
+    var f = hit.face, uv = skinUv(g), pa = g.attributes.position;
     hrA.fromBufferAttribute(pa, f.a); hrB.fromBufferAttribute(pa, f.b); hrC.fromBufferAttribute(pa, f.c);
-    var u0, v0, u1, v1, u2, v2;
-    if (LY.cyl) { var c0 = LY.cyl.uOf(hrA.x, hrA.y, hrA.z), c1 = LY.cyl.uOf(hrB.x, hrB.y, hrB.z), c2 = LY.cyl.uOf(hrC.x, hrC.y, hrC.z); u0 = c0[0]; v0 = c0[1]; u1 = c1[0]; v1 = c1[1]; u2 = c2[0]; v2 = c2[1]; }
-    else { u0 = uv[2 * f.a]; v0 = uv[2 * f.a + 1]; u1 = uv[2 * f.b]; v1 = uv[2 * f.b + 1]; u2 = uv[2 * f.c]; v2 = uv[2 * f.c + 1]; }
+    var u0 = uv[2 * f.a], v0 = uv[2 * f.a + 1], u1 = uv[2 * f.b], v1 = uv[2 * f.b + 1], u2 = uv[2 * f.c], v2 = uv[2 * f.c + 1];   // (the skin's own layout)
     var e1 = new THREE.Vector3().subVectors(hrB, hrA), e2 = new THREE.Vector3().subVectors(hrC, hrA), a3 = 0.5 * e1.cross(e2).length();
     var a2 = 0.5 * Math.abs((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0)) * HAIR.S * HAIR.S;
     var r = (a2 > 1e-9 && u0 >= 0 && u1 >= 0 && u2 >= 0) ? (HAIR.brush / 2) * Math.sqrt(a3 / a2) * mesh.matrixWorld.getMaxScaleOnAxis() : 0;
@@ -3422,6 +3490,7 @@ function render(ctx) {
       + '<label class="hr-s hr-val" title="The value painted: white = 1 (Length: the longest; Opacity: visible), black = 0"><span>Value</span><input type="range" class="hr-vin" min="0" max="1" step="0.01"><input type="number" class="hr-num hr-vv" min="0" max="100" step="1"><span style="opacity:.7">%</span></label>'
       + '<label class="hr-s hr-colw" title="The colour painted"><span>Colour</span><input type="color" class="hr-cin" style="width:36px;height:18px;padding:0;border:1px solid #2a303b;background:none"></label>'
       + '<label style="display:flex;gap:5px;align-items:center" title="Paint on the skin in the 3D view too (a drag on the skin paints; beside it, the view turns as usual)"><input type="checkbox" class="hr-3d" style="margin:0;accent-color:#7b8cff">Paint on the 3D model</label></div>'
+      + '<div class="hr-row" data-sec="tex" title="Move the map selected (below) on the skin, to line it up with the body. Each map has its own offset, kept with it: the same at every reopening">' + sl('offX', 'Move map ←→ %', -25, 25, 0.1, 'Moves the selected map right (+) or left (−) on the skin laid flat, in % of the map') + sl('offY', 'Move map ↓↑ %', -25, 25, 0.1, 'Moves the selected map up (+) or down (−) on the skin laid flat, in % of the map') + '<button class="hr-b hr-off0" title="The selected map back where it was painted">Reset</button></div>'
       + '<div class="hr-tabs" data-sec="tex" style="align-items:center;gap:8px;margin:6px 10px 6px"><span style="opacity:.85">Map</span>'
       + '<canvas class="hr-th" data-th="' + HAIR.layer + '" width="44" height="26" style="width:44px;height:26px;border-radius:3px;background:#000;border:1px solid #2a303b"></canvas>'
       + '<select class="hr-sel hr-lsel" title="The map being painted"><optgroup label="Skin">' + HAIR_LAYERS.filter(function (L) { return SKMAP[L[0]]; }).map(function (L) { return '<option value="' + L[0] + '">' + L[1] + '</option>'; }).join('')
@@ -3446,7 +3515,7 @@ function render(ctx) {
     q('.hr-save').onclick = function () {
       if (!HAIR.maps) { hairStatus('No skin yet'); return; }
       var g0 = hairGeo(), cn = ((FILES.shown ? caseName(FILES.shown.userData.file || '') : '') || 'skin').replace(/^.*[\\/]/, '').replace(/[^\w.-]+/g, '_') || 'skin';
-      var o = { kind: 'esasim.skinlook/1', saved: new Date().toISOString(), skinKey: HAIR.key, layout: g0 && g0.attributes.uv ? 'uv' : 'cyl', look: skinState(), hair: Object.assign({}, hairState(), { store: undefined }), maps: {} };
+      var o = { kind: 'esasim.skinlook/1', saved: new Date().toISOString(), skinKey: HAIR.key, offs: hairOffsFrom(HAIR.offs), layout: g0 && g0.attributes.uv ? 'uv' : 'cyl', look: skinState(), hair: Object.assign({}, hairState(), { store: undefined }), maps: {} };
       HAIR_LAYERS.forEach(function (L) { try { o.maps[L[0]] = HAIR.maps[L[0]].toDataURL('image/png'); } catch (e) { } });
       var name = cn + '-skin-look.json', blob = new Blob([JSON.stringify(o)], { type: 'application/json' });
       try { if (ctx.saveFiles) ctx.saveFiles([{ name: name, blob: blob }], 'Skin look · ' + cn); else ctx.save(name, blob); } catch (e) { try { ctx.save(name, blob); } catch (e2) { } }
@@ -3467,6 +3536,9 @@ function render(ctx) {
         skinApply(); skinPanelSync();
         var hs = o.hair || {};
         ['on', 'dens', 'len', 'bend', 'rand', 'gloss', 'curl', 'col', 'thick'].forEach(function (k2) { if (hs[k2] != null && typeof hs[k2] === typeof HAIR[k2]) HAIR[k2] = hs[k2]; });
+        HAIR.offs = hairOffsFrom(o.offs);
+        if (!o.offs && Array.isArray(o.off)) ['len', 'op', 'col', 'curl', 'thick'].forEach(function (L) { HAIR.offs[L] = [+o.off[0] || 0, +o.off[1] || 0]; });
+        hairOffApply();
         var names = Object.keys(o.maps).filter(function (k3) { return HAIR.maps[k3] && typeof o.maps[k3] === 'string'; }), left = names.length;
         var done = function () {
           hairDraw(); hairBuild(); skinPaintUpd(); hairPanelSync(); hairSave(); keepView(true);
@@ -3489,10 +3561,11 @@ function render(ctx) {
         if (k === 'dens' || k === 'len' || k === 'bend' || k === 'rand' || k === 'curl') hairSoon();
         if (k === 'gloss' && HAIR.lines) HAIR.lines.material.uniforms.uGloss.value = HAIR.gloss;
         if (k === 'thick' && HAIR.lines) HAIR.lines.material.uniforms.uThick.value = HAIR.thick * 1e-6 * HAIR.U;
+        if (k === 'offX' || k === 'offY') { HAIR.offs[HAIR.layer] = [HAIR.offX, HAIR.offY]; hairOffApply(); hairDraw(); if (!SKMAP[HAIR.layer]) hairSoon(150); hairSave(); }   // (the selected map moves; kept with the maps)
       });
       inp.addEventListener('change', function () { keepView(true); });
     });
-    q('.hr-lsel').addEventListener('change', function () { HAIR.layer = this.value; hairPanelSync(); hairDraw(); });
+    q('.hr-lsel').addEventListener('change', function () { HAIR.layer = this.value; hairPanelSync(); hairDraw(); });   // (the offset sliders then show this map's)
     p.querySelectorAll('[data-ht]').forEach(function (b) { b.onclick = function () { HAIR.tool = b.getAttribute('data-ht'); hairPanelSync(); }; });
     q('.hr-vin').addEventListener('input', function () { HAIR.val = +this.value; var vv = q('.hr-vv'); if (vv !== document.activeElement) vv.value = Math.round(HAIR.val * 100); hairSwatch(); });
     q('.hr-vv').addEventListener('input', function () { var v = parseFloat(this.value); if (!isFinite(v)) return; HAIR.val = Math.max(0, Math.min(1, v / 100)); q('.hr-vin').value = HAIR.val; hairSwatch(); });
@@ -3511,6 +3584,7 @@ function render(ctx) {
     q('.hr-clear').onclick = function () { hairFill(true); };
     q('.hr-undo').onclick = hairUndo;
     q('.hr-fit').onclick = function () { hairFit(); hairDraw(); };
+    q('.hr-off0').onclick = function () { HAIR.offs[HAIR.layer] = [0, 0]; hairOffApply(); hairPanelSync(); hairDraw(); if (!SKMAP[HAIR.layer]) hairBuild(); hairSave(); };
     // the maps as files (to keep them safe, or to use them elsewhere), and back
     var HNAMES = { len: 'hair-length.png', op: 'hair-opacity.png', col: 'hair-colour.png', curl: 'hair-curliness.png', thick: 'hair-thickness.png', skin: 'skin-colour.png', rel: 'skin-relief.png', sop: 'skin-opacity.png' };
     q('.hr-exp').onclick = function () {
@@ -3590,6 +3664,7 @@ function render(ctx) {
   function hairFmt(k) { var v = HAIR[k]; return k === 'bend' || k === 'rand' || k === 'gloss' || k === 'curl' ? Math.round(v * 100) + '%' : String(Math.round(v)); }
   function hairPanelSync() {
     var p = HAIR.panel; if (!p) return;
+    var oo = HAIR.offs[HAIR.layer] || [0, 0]; HAIR.offX = +oo[0] || 0; HAIR.offY = +oo[1] || 0;   // (the sliders show the selected map's offset)
     p.querySelector('.hr-on').checked = HAIR.on;
     p.querySelectorAll('[data-hs]').forEach(function (inp) { var k = inp.getAttribute('data-hs'); inp.value = HAIR[k]; var nb = p.querySelector('[data-hv="' + k + '"]'); if (nb && nb !== document.activeElement) nb.value = Math.abs(+HAIR[k]) >= 10 ? Math.round(+HAIR[k]) : Math.round(+HAIR[k] * 100) / 100; });
     var lsel = p.querySelector('.hr-lsel'); if (lsel) lsel.value = HAIR.layer;
@@ -3612,7 +3687,7 @@ function render(ctx) {
     if (ft) ft.textContent = (g && hairLayout(g).cyl ? 'The skin laid flat around the body (made here: run the flow again for the exact layout, which keeps sizes true): ' : 'The skin laid flat: ') + 'the head at the top, the front in the middle, the back at both sides, the legs at the bottom. Wheel: zoom · right-drag: move · [ ]: brush size';
   }
   function hairCanvasXY(e) { var r = HAIR.panel.querySelector('.hr-cv').getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-  function hairMapAt(e) { var c = hairCanvasXY(e), V = HAIR.view; return { x: (c.x - V.ox) / V.z, y: (c.y - V.oy) / V.z }; }
+  function hairMapAt(e) { var c = hairCanvasXY(e), V = HAIR.view, ho = hairOff(); return { x: (c.x - V.ox) / V.z - (ho ? ho.x : 0), y: (c.y - V.oy) / V.z - (ho ? ho.y : 0) }; }
   // the layout's own box (the rectangle the skin is laid on), fitted to the canvas
   function hairFit() {
     var g = hairGeo(), cv = HAIR.panel && HAIR.panel.querySelector('.hr-cv'); if (!cv) return;
@@ -3676,7 +3751,8 @@ function render(ctx) {
       x.fillStyle = skinBase; x.fillRect(V.ox, V.oy, S * V.z, S * V.z);
       if (skinBk) { x.imageSmoothingEnabled = true; x.drawImage(skinBk, V.ox, V.oy, S * V.z, S * V.z); x.imageSmoothingEnabled = V.z < 2; }
     }
-    x.drawImage(HAIR.maps[HAIR.layer], V.ox, V.oy, S * V.z, S * V.z);
+    var hoD = hairOff();                                    // (a hair map drawn where it is moved to, over the skin)
+    x.drawImage(HAIR.maps[HAIR.layer], V.ox + (hoD ? hoD.x * V.z : 0), V.oy + (hoD ? hoD.y * V.z : 0), S * V.z, S * V.z);
     // the skin's shading and its triangles over the map, light, so the map's own values show
     var w = hairWire(); if (w) { x.globalAlpha = 0.32; x.imageSmoothingEnabled = true; x.drawImage(w, V.ox, V.oy, S * V.z, S * V.z); x.globalAlpha = 1; }
     // which map is being painted, and what its values mean
@@ -3686,7 +3762,7 @@ function render(ctx) {
     // the three maps' pictures on their cards
     var B = HAIR.box || { x: 0, y: 0, w: S, h: S };
     p.querySelectorAll('.hr-th').forEach(function (tc) { var t = tc.getContext('2d'), isSk = tc.getAttribute('data-th') === 'skin'; t.fillStyle = isSk ? skinBase : '#000'; t.fillRect(0, 0, tc.width, tc.height);
-      if (isSk && skinBk) { var kN = skinBk.width / S; t.drawImage(skinBk, B.x * kN, B.y * kN, B.w * kN, B.h * kN, 0, 0, tc.width, tc.height); } t.drawImage(HAIR.maps[tc.getAttribute('data-th')], B.x, B.y, B.w, B.h, 0, 0, tc.width, tc.height); });
+      if (isSk && skinBk) { var kN = skinBk.width / S; t.drawImage(skinBk, B.x * kN, B.y * kN, B.w * kN, B.h * kN, 0, 0, tc.width, tc.height); } var hoT = hairOff(tc.getAttribute('data-th')); t.drawImage(HAIR.maps[tc.getAttribute('data-th')], B.x - (hoT ? hoT.x : 0), B.y - (hoT ? hoT.y : 0), B.w, B.h, 0, 0, tc.width, tc.height); });
     if (HAIR.mouse) { x.strokeStyle = '#fff'; x.lineWidth = 1; x.beginPath(); x.arc(HAIR.mouse.x, HAIR.mouse.y, Math.max(1.5, HAIR.brush * V.z / 2), 0, 2 * Math.PI); x.stroke(); }
   }
   // painting: soft round dabs, so many along a stroke
@@ -3740,14 +3816,18 @@ function render(ctx) {
     for (var h = 0; h < hits.length; h++) {
       if (PARTS && PARTS.axis !== 'off' && PARTS.plane.distanceToPoint(hits[h].point) < 0) continue;   // (cut away)
       var f = hits[h].face; if (!f) continue;
-      var LY = hairLayout(g), uv = LY.uv, pa = g.attributes.position;
+      // the place on the skin laid flat: the skin's own layout (the one its shader and the hair read) across the
+      // triangle hit, from the point's place in that triangle as drawn now: the same spot however the skin moved
+      var uv = skinUv(g), pa = g.attributes.position;
       if (uv[2 * f.a] < 0 || uv[2 * f.b] < 0 || uv[2 * f.c] < 0) return null;
       var lp = mesh.worldToLocal(hits[h].point.clone());
-      if (LY.cyl) { var cq = LY.cyl.uOf(lp.x, lp.y, lp.z); return { x: cq[0] * HAIR.S, y: (1 - cq[1]) * HAIR.S }; }
       hrA.fromBufferAttribute(pa, f.a); hrB.fromBufferAttribute(pa, f.b); hrC.fromBufferAttribute(pa, f.c);
       hrTri.set(hrA, hrB, hrC); hrTri.getBarycoord(lp, hrBar);
-      var u = hrBar.x * uv[2 * f.a] + hrBar.y * uv[2 * f.b] + hrBar.z * uv[2 * f.c], v = hrBar.x * uv[2 * f.a + 1] + hrBar.y * uv[2 * f.b + 1] + hrBar.z * uv[2 * f.c + 1];
-      return { x: u * HAIR.S, y: (1 - v) * HAIR.S };
+      var ua = uv[2 * f.a], ub = uv[2 * f.b], uc = uv[2 * f.c], u, v;
+      if (Math.max(ua, ub, uc) - Math.min(ua, ub, uc) > 0.25) { var wm = Math.max(hrBar.x, hrBar.y, hrBar.z), iv = wm === hrBar.x ? f.a : (wm === hrBar.y ? f.b : f.c); u = uv[2 * iv]; v = uv[2 * iv + 1]; }   // (over the seam: its nearest corner)
+      else { u = hrBar.x * ua + hrBar.y * ub + hrBar.z * uc; v = hrBar.x * uv[2 * f.a + 1] + hrBar.y * uv[2 * f.b + 1] + hrBar.z * uv[2 * f.c + 1]; }
+      var ho = hairOff();                                   // (a hair map moved on the skin: painted where it shows)
+      return { x: u * HAIR.S - (ho ? ho.x : 0), y: (1 - v) * HAIR.S - (ho ? ho.y : 0) };
     }
     return null;
   }
@@ -4633,20 +4713,21 @@ function render(ctx) {
       var skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a888, roughness: 0.38, metalness: 0, envMapIntensity: 1.0, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide });
       skinMat.onBeforeCompile = function (sh) {
         sh.uniforms.esNoiseTex = ES_NOISE; sh.uniforms.esOn = TEX.uOn || (TEX.uOn = { value: TEX.on ? 1 : 0 }); sh.uniforms.esSolid = SKINLOOK.u;
+        sh.uniforms.esPaintO = SKPAINT.o.col; sh.uniforms.esRelO = SKPAINT.o.rel; sh.uniforms.esSOpO = SKPAINT.o.sop;
         sh.uniforms.esPaint = SKPAINT.u.col; sh.uniforms.esPaintOn = SKPAINT.on.col; sh.uniforms.esRel = SKPAINT.u.rel; sh.uniforms.esRelOn = SKPAINT.on.rel; sh.uniforms.esSOp = SKPAINT.u.sop; sh.uniforms.esSOpOn = SKPAINT.on.sop;
         for (var su in SKINU) sh.uniforms[su] = SKINU[su];
         sh.vertexShader = 'attribute vec3 esRest;\nattribute vec2 esCurv;\nattribute vec4 esCxF;\nattribute vec2 esUv;\nvarying vec3 vEsP;\nvarying vec2 vEsC;\nvarying vec4 vEsF;\nvarying vec2 vEsUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEsP = esRest; vEsC = esCurv; vEsF = esCxF; vEsUv = esUv;');
-        sh.fragmentShader = 'uniform float esSolid;\nuniform sampler2D esPaint;\nuniform float esPaintOn;\nuniform sampler2D esRel;\nuniform float esRelOn;\nuniform sampler2D esSOp;\nuniform float esSOpOn;\nvarying vec2 vEsUv;\nvarying vec4 vEsF;\n' + SKIN_GLSL_U + '\n' + TISSUE_GLSL + '\n' + SKIN_GLSL + '\n' + sh.fragmentShader
+        sh.fragmentShader = 'uniform vec2 esPaintO;\nuniform vec2 esRelO;\nuniform vec2 esSOpO;\nuniform float esSolid;\nuniform sampler2D esPaint;\nuniform float esPaintOn;\nuniform sampler2D esRel;\nuniform float esRelOn;\nuniform sampler2D esSOp;\nuniform float esSOpOn;\nvarying vec2 vEsUv;\nvarying vec4 vEsF;\n' + SKIN_GLSL_U + '\n' + TISSUE_GLSL + '\n' + SKIN_GLSL + '\n' + sh.fragmentShader
           .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 esK = vec4(0.5, 0.0, 1.0, 0.0); float esPx = length(fwidth(vEsP)); float esCx = smoothstep(esS_cxLo, esS_cxHi, clamp(0.75 * vEsC.y + 0.5 * vEsC.x, 0.0, 1.0));\n'
             // the complexity spread over the fade distance: between the raw value and its spread at 8, 20 and 50 mm
             + 'float esFd = clamp(esS_fade, 0.0, 50.0); float esSp = esFd <= 8.0 ? mix(vEsF.x, vEsF.y, esFd / 8.0) : (esFd <= 20.0 ? mix(vEsF.y, vEsF.z, (esFd - 8.0) / 12.0) : mix(vEsF.z, vEsF.w, (esFd - 20.0) / 30.0));\n'
             + 'float esCxR = smoothstep(esS_cxLo, esS_cxHi, esSp);\n'
             + 'if (esOn > 0.5) { esK = esSkin(vEsP, esPx, esCxR); diffuseColor.rgb = esSkinColor(diffuseColor.rgb, vEsP, esPx, esCxR); }\n'
             // the colour painted (Skin colour map): that colour where painted, the skin's own texture kept over it
-            + 'if (esPaintOn > 0.5 && vEsUv.x >= 0.0 && vEsUv.y >= 0.0) { vec4 esPt = texture2D(esPaint, vEsUv); vec3 esRt = diffuseColor.rgb / max(diffuse, vec3(0.02)); diffuseColor.rgb = mix(diffuseColor.rgb, clamp(esPt.rgb * esRt, 0.0, 1.0), esPt.a); }')
+            + 'if (esPaintOn > 0.5 && vEsUv.x >= 0.0 && vEsUv.y >= 0.0) { vec4 esPt = texture2D(esPaint, vEsUv - esPaintO); vec3 esRt = diffuseColor.rgb / max(diffuse, vec3(0.02)); diffuseColor.rgb = mix(diffuseColor.rgb, clamp(esPt.rgb * esRt, 0.0, 1.0), esPt.a); }')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * esK.z, 0.25, 1.0);')
           // the painted relief (Skin relief: a height in mm, grey flat) added to the skin's own
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat esRH = (esRelOn > 0.5 && vEsUv.x >= 0.0 && vEsUv.y >= 0.0) ? (texture2D(esRel, vEsUv).r - 0.5) * 0.002 * esS_paintRel : 0.0;\n'
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat esRH = (esRelOn > 0.5 && vEsUv.x >= 0.0 && vEsUv.y >= 0.0) ? (texture2D(esRel, vEsUv - esRelO).r - 0.5) * 0.002 * esS_paintRel : 0.0;\n'
             + 'if (esOn > 0.5) { normal = esBump(-vViewPosition, normal, esK.x * 0.0005 * esS_relief + esRH, faceDirection); roughnessFactor = max(roughnessFactor, min(0.6, length(fwidth(normal)) * 0.9)); }\n'
             + 'else if (esRelOn > 0.5) normal = esBump(-vViewPosition, normal, esRH, faceDirection);')
           .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n{ vec3 esV = normalize( vViewPosition ), esN = normalize( normal );\n'
@@ -4659,7 +4740,7 @@ function render(ctx) {
             // solid skin: opaque (its opacity, 1 unless faded under the metaballs)
             + 'if ( esSolid > 0.5 ) esA = opacity;\n'
             // the painted opacity (Skin opacity): see-through where darker; where the skin is solid, a hole where dark
-            + 'if ( esSOpOn > 0.5 && vEsUv.x >= 0.0 && vEsUv.y >= 0.0 ) { float esSo = texture2D( esSOp, vEsUv ).r; if ( esSolid > 0.5 ) { if ( esSo < 0.5 ) discard; } else esA *= esSo; }\n'
+            + 'if ( esSOpOn > 0.5 && vEsUv.x >= 0.0 && vEsUv.y >= 0.0 ) { float esSo = texture2D( esSOp, vEsUv - esSOpO ).r; if ( esSolid > 0.5 ) { if ( esSo < 0.5 ) discard; } else esA *= esSo; }\n'
             // the reflection (the key light and the room, over the normal and gloss maps) shows however clear the skin is,
             // as on glass: what is seen = its colour times its opacity, plus the reflection
             + 'vec3 esDif = totalDiffuse + totalEmissiveRadiance, esSpec = totalSpecular;\n'
@@ -4667,7 +4748,7 @@ function render(ctx) {
             + 'float esAo = clamp( esA + dot( esSpec, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0, 1.0 );\n'
             + 'gl_FragColor = vec4( ( esDif * esA + esSpec ) / max( esAo, 0.001 ), esAo ); }');
       };
-      skinMat.customProgramCacheKey = function () { return 'esasim-skin-12'; };
+      skinMat.customProgramCacheKey = function () { return 'esasim-skin-13'; };
       var skin = new THREE.Mesh(g, skinMat);
       skin.name = 'skin'; skin.renderOrder = 5;
       SKINLOOK.mat = skinMat; SKINLOOK.mesh = skin; skinApply(); skinSolid(SKINLOOK.solid);
