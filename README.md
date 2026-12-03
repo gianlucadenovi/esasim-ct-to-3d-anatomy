@@ -345,6 +345,7 @@ The files the project's views draw with (3D models, textures, sounds), in [asset
 
 - [covers/cover.jpg](assets/covers/cover.jpg) · 25 KB
 - [covers/ct.webp](assets/covers/ct.webp) · 49 KB
+- [s4-tardiva/S4_TARDIVA_anatomy.glb](assets/s4-tardiva/S4_TARDIVA_anatomy.glb) · 10 MB
 - [s4-tardiva/S4_TARDIVA_ct.ctvol](assets/s4-tardiva/S4_TARDIVA_ct.ctvol) · 2.8 MB
 - [s4-tardiva/S4_TARDIVA_softbody.json](assets/s4-tardiva/S4_TARDIVA_softbody.json) · 9.3 MB
 - [textures/esacode-logo.png](assets/textures/esacode-logo.png) · 25 KB

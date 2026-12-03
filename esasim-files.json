@@ -21,6 +21,13 @@
             "in": "repo"
         },
         {
+            "path": "s4-tardiva/S4_TARDIVA_anatomy.glb",
+            "size": 10863832,
+            "sha256": "1baad3154ebbf4f313f6cab2cc8b9449f1cd633cb194c5266ce42dfe2e4a6618",
+            "zip": "assets/s4-tardiva/S4_TARDIVA_anatomy.glb",
+            "in": "repo"
+        },
+        {
             "path": "s4-tardiva/S4_TARDIVA_ct.ctvol",
             "size": 2980258,
             "sha256": "9319f6a13836eb7d65eee0f3d41466303cfd5392941da643fad8a9afa674741f",
@@ -42,5 +49,5 @@
             "in": "repo"
         }
     ],
-    "saved": "2026-12-03T20:57:24+00:00"
+    "saved": "2026-12-03T20:57:46+00:00"
 }
