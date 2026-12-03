@@ -28,6 +28,13 @@
             "in": "repo"
         },
         {
+            "path": "s4-tardiva/S4_TARDIVA_softbody.json",
+            "size": 9769807,
+            "sha256": "5d56a3f6688efe001e9538d13c47656a4707e95a00fa0a9af57441bbffc5d87a",
+            "zip": "assets/s4-tardiva/S4_TARDIVA_softbody.json",
+            "in": "repo"
+        },
+        {
             "path": "textures/esacode-logo.png",
             "size": 25614,
             "sha256": "5165bee68f3a011323761eb87cfae64a9f5076c092c6f27f2627a1a1820c1091",
@@ -35,5 +42,5 @@
             "in": "repo"
         }
     ],
-    "saved": "2026-12-03T20:57:05+00:00"
+    "saved": "2026-12-03T20:57:24+00:00"
 }
