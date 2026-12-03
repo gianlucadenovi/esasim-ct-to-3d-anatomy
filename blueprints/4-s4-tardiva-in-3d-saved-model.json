@@ -6,7 +6,7 @@
     "name": "4 · S4_TARDIVA in 3D (saved model)",
     "description": "The 3D anatomy, the CT on the cut and the skin of case S4_TARDIVA exactly as run #983 made them, kept in the project's assets: nothing is segmented or rebuilt, so the model and its skin's layout never change.",
     "published_version": 0,
-    "updated": "2026-12-03 20:58:33",
+    "updated": "2026-12-03 20:58:59",
     "graph": {
         "nodes": [
             {
@@ -50,7 +50,14 @@
         ],
         "notes": [],
         "dash": {
-            "items": []
+            "items": {
+                "anatomy": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 7
+                }
+            }
         }
     }
 }
